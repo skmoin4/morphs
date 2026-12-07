@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Bake night environment (PMREM)</title>
+    <style>
+      body { font: 14px/1.5 system-ui, sans-serif; background: #04090d; color: #f5f8fa; padding: 2rem; }
+      canvas { max-width: 100%; border: 1px solid #14293a; image-rendering: pixelated; }
+      code { color: #6fe3ff; }
+    </style>
+    <script type="importmap">
+      { "imports": { "three": "/three/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <h1>Night environment bake</h1>
+    <p id="status">Baking…</p>
+    <script type="module">
+      /*
+       * Source of the stage's image-based lighting: the night environment (cool sky bands,
+       * moon, warm city glow, blue ground bounce) built from emissive panels, captured by a
+       * 256 px cube camera and prefiltered by three's PMREMGenerator, exactly as drei's
+       * <Environment><Lightformer/></Environment> did at runtime. Baking it removes that
+       * GPU work (and its shader compiles) from every page load.
+       *
+       * Output: public/env/night-pmrem.png, read by components/three/scene/Environment.tsx.
+       * Layout: one band per mip level (256 → 8 px, top to bottom), six cube faces side by
+       * side; values divided by ENV_SCALE and sRGB encoded (8 bit, decoded by the GPU).
+       * Keep ENV_SCALE in step with Environment.tsx.
+       */
+      import * as THREE from "three";
+
+      const ENV_SCALE = 6; // brightest texel (the moon) is 6.0: nothing clips
+      const CUBE_SIZE = 256;
+      const BACKGROUND = "#03080c";
+      // [form, colour, intensity, scale, position]; every panel faces the origin.
+      const PANELS = [
+        ["rect", "#2a6f98", 1.4, [120, 22, 1], [0, 18, -60]], // cool sky band, behind
+        ["rect", "#1d4f6e", 1, [120, 22, 1], [0, 18, 60]], // cool sky band, front
+        ["circle", "#e6f0ff", 6, [6, 6, 6], [-30, 45, 25]], // moon
+        ["rect", "#ffb067", 1.2, [80, 4, 1], [60, 3, 0]], // warm city glow, low on the horizon
+        ["rect", "#ff9a57", 0.7, [80, 4, 1], [-60, 3, 10]],
+        ["rect", "#1BA3E0", 0.35, [100, 100, 1], [0, -20, 0]], // brand-blue bounce from the grid
+      ];
+
+      const status = document.getElementById("status");
+      try {
+        const renderer = new THREE.WebGLRenderer({ antialias: false });
+        renderer.setSize(8, 8);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(BACKGROUND);
+        for (const [form, color, intensity, scale, position] of PANELS) {
+          const geometry = form === "circle" ? new THREE.RingGeometry(0, 0.5, 64) : new THREE.PlaneGeometry(1, 1);
+          const material = new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide });
+          material.color.set(color).multiplyScalar(intensity);
+          const panel = new THREE.Mesh(geometry, material);
+          panel.scale.set(...scale);
+          panel.position.set(...position);
+          panel.lookAt(0, 0, 0);
+          scene.add(panel);
+        }
+
+        const cube = new THREE.WebGLCubeRenderTarget(CUBE_SIZE);
+        cube.texture.type = THREE.HalfFloatType;
+        new THREE.CubeCamera(0.1, 1000, cube).update(renderer, scene);
+        const pmrem = new THREE.PMREMGenerator(renderer).fromCubemap(cube.texture);
+        const sizes = pmrem.texture.mipmaps.map((m) => m.width);
+
+        // Read every face of every mip level back as floats.
+        const gl = renderer.getContext();
+        const texture = renderer.properties.get(pmrem.texture).__webglTexture;
+        const framebuffer = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        const levels = sizes.map((size, level) =>
+          Array.from({ length: 6 }, (_, face) => {
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, texture, level);
+            const pixels = new Float32Array(size * size * 4);
+            gl.readPixels(0, 0, size, size, gl.RGBA, gl.FLOAT, pixels);
+            return pixels;
+          }),
+        );
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+        // Pack. three samples a cube texture that is not a render target with x mirrored
+        // (WebGLMaterials: envMapRotation), the PMREM render target without: so +X and -X
+        // swap and every face is mirrored in s. Rows stay in GL order (row 0 = t 0).
+        const width = sizes[0] * 6;
+        const height = sizes.reduce((a, b) => a + b, 0);
+        const out = new ImageData(width, height);
+        const encode = (v) => {
+          const x = Math.min(Math.max(v / ENV_SCALE, 0), 1);
+          return Math.round((x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055) * 255);
+        };
+        let top = 0;
+        sizes.forEach((size, level) => {
+          for (let face = 0; face < 6; face++) {
+            const source = levels[level][face === 0 ? 1 : face === 1 ? 0 : face];
+            for (let y = 0; y < size; y++) {
+              for (let x = 0; x < size; x++) {
+                const from = (y * size + (size - 1 - x)) * 4;
+                const to = ((top + y) * width + face * size + x) * 4;
+                out.data[to] = encode(source[from]);
+                out.data[to + 1] = encode(source[from + 1]);
+                out.data[to + 2] = encode(source[from + 2]);
+                out.data[to + 3] = 255;
+              }
+            }
+          }
+          top += size;
+        });
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d").putImageData(out, 0, 0);
+        document.body.append(canvas);
+
+        const png = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        const saved = await fetch("/save", { method: "POST", body: png });
+        if (!saved.ok) throw new Error(`save failed: ${saved.status}`);
+        status.innerHTML = `Saved <code>public/env/night-pmrem.png</code> (${width}×${height}, ${Math.round(png.size / 1024)} KB). You can close this tab.`;
+        window.bakeDone = true;
+      } catch (error) {
+        status.textContent = `Bake failed: ${error.message}`;
+        window.bakeDone = error.message;
+      }
+    </script>
+  </body>
+</html>

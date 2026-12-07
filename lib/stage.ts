@@ -1,0 +1,72 @@
+/**
+ * Per-frame values shared between DOM and the 3D stage. Plain mutable object on
+ * purpose: these change every frame / pointer move and must never trigger React renders.
+ */
+
+/** A lifted logo square at the moment it hands over from DOM to 3D (CSS px, viewport). */
+export interface IntroCellRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A progress value read every frame (React-ref shaped, so components can take one as a prop). */
+export interface ProgressRef {
+  current: number;
+}
+
+/**
+ * Who drives the stage camera and the building state:
+ * scroll (hero, story, chapters), explore (full-screen explorer) or dev (leva preview).
+ */
+export type CameraMode = "scroll" | "explore" | "dev";
+
+export const stageFrame = {
+  /** Pointer in normalised device coords (-1..1), updated on pointermove. */
+  pointer: { x: 0, y: 0 },
+  /** 0 at the top of the hero, 1 once the hero has scrolled out. */
+  heroProgress: 0,
+  /** Scroll story (dive → exploded floors → Level 1), 0..1. */
+  storyProgress: 0,
+  /** One 0..1 per plugin chapter, in CHAPTER_ORDER: the section scrolling in (camera move). */
+  chapterApproach: [0, 0, 0, 0],
+  /** One 0..1 per plugin chapter, in CHAPTER_ORDER: the pinned build. */
+  chapterProgress: [0, 0, 0, 0],
+  /** Smoothed camera drift per chapter, -1..1 (lib/journey.ts chapterDrift), written by ScrollDriver. */
+  chapterDrift: [-1, -1, -1, -1],
+  /** Smoothed journey position for the camera (lib/journey.ts), written by ScrollDriver. */
+  journey: 0,
+  /**
+   * Building assembly, 0 = only the site, 1 = complete. Stays 1 unless the
+   * intro plays (kiosk and returning visitors never see it below 1).
+   */
+  assembly: 1,
+  intro: {
+    /** The 3D squares are live (they replace the DOM squares). */
+    active: false,
+    /** Screen rects of the logo squares at hand-over. Bumping `seq` re-reads them. */
+    cells: [] as IntroCellRect[],
+    seq: 0,
+    /** Normalised flight progress 0..1 (see lib/intro.ts). */
+    fly: 0,
+    /** Hero camera: 0 = intro pose (closer, swung round), 1 = settled hero pose. */
+    camera: 1,
+  },
+  /** Plugin build progress 0..1, driven by scroll chapters / explore tweens. */
+  mep: {
+    sprinkler: { current: 0 },
+    hangers: { current: 0 },
+    electrical: { current: 0 },
+    annotation: { current: 0 },
+  } satisfies Record<string, ProgressRef>,
+  /** Upper floors (Level 2, 3, roof) lifted away: 0 = in place, 1 = gone. */
+  lift: 0,
+  /** Exploded axonometric: storeys pulled apart vertically, 0..1. */
+  explode: 0,
+  /** Work light over the Level 1 ceiling void, 0..1. */
+  work: 0,
+  cameraMode: "scroll" as CameraMode,
+  /** Where the camera is looking (world), written by whichever rig drives it. */
+  lookAt: { x: 0, y: 7, z: 0 },
+};

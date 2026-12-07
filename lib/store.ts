@@ -1,0 +1,123 @@
+/**
+ * Global app / 3D state (zustand). Only discrete state lives here;
+ * per-frame values are driven through refs and useFrame, never React state.
+ */
+import { create } from "zustand";
+import type { PluginId } from "./content";
+
+export type ExploreState = "exterior" | "floor" | "system";
+
+/** "low" is set by PerformanceMonitor on weak devices: no postprocessing, lower DPR. */
+export type Quality = "high" | "low";
+
+interface AppState {
+  quality: Quality;
+  /** Pointer is over a clickable 3D object (grows the custom cursor). */
+  hover3d: boolean;
+  /** The full-screen stage scene is on screen (hero, story, explore, kiosk). */
+  stageVisible: boolean;
+  /** Sections that show the stage and are on screen; stageVisible = stageUsers > 0. */
+  stageUsers: number;
+  /** Plugin whose demo video modal is open. */
+  videoPlugin: PluginId | null;
+  /** Section Views currently on screen. Canvas stops its loop when 0 and no stage. */
+  activeViews: number;
+  /** Intro (logo morph) finished and the hero is live. */
+  introDone: boolean;
+  /** WebGL probe result from the canvas ("pending" until the canvas chunk loads). */
+  webgl: "pending" | "ok" | "unsupported";
+  /** drei useProgress: 0..100 of any assets loading through three's loaders. */
+  loadProgress: number;
+  /** The baked lighting map is on the stage (or failed to load): shaders can compile. */
+  envReady: boolean;
+  /** The stage has rendered its first frames (shaders compiled, shadows baked). */
+  stageReady: boolean;
+  /** Full-screen explore mode is open. */
+  exploreOpen: boolean;
+  exploreState: ExploreState;
+  currentPlugin: PluginId | null;
+  /** The camera has arrived at the current state's view (hotspots show on arrival). */
+  arrived: boolean;
+  /** Plugins whose build has completed in this explore session. */
+  built: Record<PluginId, boolean>;
+  tourActive: boolean;
+  /** Full-screen layer that takes orbit drags and building clicks in explore mode. */
+  exploreRegion: HTMLElement | null;
+  /** Running as the exhibition kiosk (/kiosk): no exit, idle goes to the attract loop. */
+  kiosk: boolean;
+  /** Kiosk attract loop: auto tour under a "Touch to explore" prompt. */
+  attract: boolean;
+
+  setQuality: (quality: Quality) => void;
+  setHover3d: (hover: boolean) => void;
+  changeStageUsers: (delta: 1 | -1) => void;
+  openVideo: (id: PluginId) => void;
+  closeVideo: () => void;
+  changeActiveViews: (delta: 1 | -1) => void;
+  setIntroDone: (done: boolean) => void;
+  setWebgl: (webgl: AppState["webgl"]) => void;
+  setLoadProgress: (progress: number) => void;
+  setEnvReady: (ready: boolean) => void;
+  setStageReady: (ready: boolean) => void;
+  patchExplore: (patch: Partial<ExplorePatch>) => void;
+  markBuilt: (id: PluginId) => void;
+  setExploreRegion: (el: HTMLElement | null) => void;
+  setKiosk: (kiosk: boolean) => void;
+  setAttract: (attract: boolean) => void;
+}
+
+type ExplorePatch = Pick<
+  AppState,
+  "exploreOpen" | "exploreState" | "currentPlugin" | "arrived" | "built" | "tourActive"
+>;
+
+export const NOTHING_BUILT: Record<PluginId, boolean> = {
+  sprinkler: false,
+  hangers: false,
+  electrical: false,
+  annotation: false,
+};
+
+export const useAppStore = create<AppState>()((set) => ({
+  quality: "high",
+  hover3d: false,
+  stageVisible: false,
+  stageUsers: 0,
+  videoPlugin: null,
+  activeViews: 0,
+  introDone: false,
+  webgl: "pending",
+  loadProgress: 0,
+  envReady: false,
+  stageReady: false,
+  exploreOpen: false,
+  exploreState: "exterior",
+  currentPlugin: null,
+  arrived: false,
+  built: NOTHING_BUILT,
+  tourActive: false,
+  exploreRegion: null,
+  kiosk: false,
+  attract: false,
+
+  setQuality: (quality) => set({ quality }),
+  setHover3d: (hover3d) => set({ hover3d }),
+  changeStageUsers: (delta) =>
+    set((s) => {
+      const stageUsers = Math.max(0, s.stageUsers + delta);
+      return { stageUsers, stageVisible: stageUsers > 0 };
+    }),
+  openVideo: (videoPlugin) => set({ videoPlugin }),
+  closeVideo: () => set({ videoPlugin: null }),
+  changeActiveViews: (delta) => set((s) => ({ activeViews: Math.max(0, s.activeViews + delta) })),
+  setIntroDone: (introDone) => set({ introDone }),
+  setWebgl: (webgl) => set({ webgl }),
+  setLoadProgress: (loadProgress) => set({ loadProgress }),
+  setEnvReady: (envReady) => set({ envReady }),
+  setStageReady: (stageReady) => set({ stageReady }),
+  patchExplore: (patch) => set(patch),
+  markBuilt: (id) => set((s) => ({ built: { ...s.built, [id]: true } })),
+  setExploreRegion: (exploreRegion) => set({ exploreRegion }),
+  setKiosk: (kiosk) => set({ kiosk }),
+  setAttract: (attract) => set({ attract }),
+}));

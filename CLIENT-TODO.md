@@ -1,0 +1,123 @@
+# MorphLab website: what we need from you
+
+The website and the exhibition kiosk are built and working. Wherever we did not have real information yet, we used a clearly marked stand-in.
+This list covers everything we still need from MorphLab before launch. Each item says what the site shows today, so you can see what will change.
+
+Tick items off as you send them. Items marked **Blocking** must arrive before the public site can go live. The exhibition details (section 6) are needed before the show.
+
+---
+
+## 1. Brand assets
+
+- [ ] **Logo as SVG** (Blocking)
+  - Please send a vector file (SVG; AI or EPS also work) of the blue "morph" logo.
+  - The site uses it in the header, the footer, the kiosk screen and the opening animation (where the grey squares fly out and become the building). We will also make the browser tab icon from it.
+  - _Today:_ a PNG copy of the logo. It looks slightly soft on large screens, and the opening animation's square positions are measured from it.
+- [ ] **Brand guidelines**, if you have them (exact colours, fonts, logo spacing rules).
+  - _Today:_ Morph Blue `#006898` and logo grey `#484848`, picked from the logo.
+
+## 2. Plugin text
+
+The text for all four plugins is our own sample copy, written from the brief. Each plugin panel says so in small print ("Sample copy, to be replaced…").
+
+For each plugin, please send or approve (Blocking):
+
+- [ ] **Sprinkler Designer**: name, a one or two sentence summary, and 3–4 short feature points.
+- [ ] **MEP Hangers**: same as above.
+- [ ] **Electrical Automation**: same as above.
+- [ ] **Smart Annotation**: same as above.
+
+Please also confirm these claims, which appear across the site:
+
+- [ ] All four plugins support **Revit 2023 to 2026** and install with **one installer**.
+- [ ] Smart Annotation follows **ISO 19650** tagging rules.
+- [ ] Smart Annotation includes an **AI chat copilot**.
+- [ ] Users can load **their own families and naming**, for sprinklers and hangers.
+
+## 3. Demo videos
+
+- [ ] **One screen recording from Revit per plugin** (4 in total).
+  - These play when a visitor clicks "Watch demo".
+  - Suggested format: MP4, 1920×1080, 30–90 seconds, no music needed.
+  - Please hide any client project names or data in the model.
+  - _Today:_ the button opens a "Demo video from Revit coming soon" message.
+
+## 4. Text to confirm
+
+- [ ] **Main headline and intro** on the first screen:
+  - Headline: "Sprinklers, hangers, circuits and tags, placed for you in Revit".
+  - Intro: "MorphLab builds Revit plugins that take the repetitive MEP work off your team…"
+- [ ] **"Why MorphLab" section**: four points (Revit 2023 to 2026 · Standards first · Your families, your naming · AI copilot) and the team description.
+- [ ] **MorphVision figures**: "40+ BIM and MEP professionals · 190+ projects delivered · 11 countries".
+  - We took these from morphbim.com/about. Please confirm they are current.
+- [ ] **Company wording**: the footer says MorphLab is "a MorphVision LLP company". Is that correct?
+- [ ] **Social media links**: morphbim.com shows two different LinkedIn and Instagram addresses. Which are current?
+  - _Today:_ LinkedIn `/company/morphvision-llp`, YouTube `@morphvision`, Instagram `morphvision_llp`, X `morphvision`.
+
+We have not added testimonials, client logos, awards or performance numbers (such as "saves X% time"). If you would like any of these, please send real, approved ones.
+
+## 5. Contact details
+
+- [ ] (Blocking) Confirm the **email and phone** shown on the site, or send dedicated sales contacts for the plugins.
+  - _Today_ (taken from morphbim.com/contact): info@morphbim.com · +91 89998 05769.
+- [ ] Confirm the **offices and hours**.
+  - _Today:_ Nagpur (HQ) · Nashik · Mumbai, India · 9 AM to 6 PM IST.
+- [ ] Should a **street address** be shown? If yes, please send it.
+
+## 6. Exhibition details
+
+- [ ] **Exhibition name and date**
+- [ ] **Venue** (hall, city)
+- [ ] **Stand number**
+  - _Today:_ the site shows "To be announced" for all three.
+- [ ] **The screen on the stand**: size, landscape or portrait, touch or not, and the PC it runs on (Windows version, graphics card if known).
+  - The kiosk mode supports both landscape TVs and portrait touch screens. We would like to test it on similar hardware before the show.
+- [ ] **Booking demo slots**: should "Book a demo slot" go to the same contact form, or to a calendar link (for example Calendly)?
+
+## 7. Demo request form (where enquiries go)
+
+- [ ] **Where should form submissions be sent?** (Blocking) Options:
+  - **Email inbox** (simplest): tell us which address receives the enquiries.
+  - **Form service** (Formspree or similar): we set it up, and you get emails plus a dashboard.
+  - **Your CRM** (HubSpot, Zoho, Salesforce…): send access or the form/API details.
+- [ ] **Privacy policy and terms pages**: the form collects names, emails and phone numbers. Do you have a privacy policy we should link, or should we add pages for you to approve?
+- _Today:_ the form checks the fields, but submissions are not sent anywhere yet. Visitors see a note that it is not connected.
+
+## 8. Domain and hosting
+
+- [ ] **Domain** (Blocking) for the site (for example a subdomain of morphbim.com, or a new domain). The site uses it for search engines and link previews.
+- [ ] **Hosting** (Blocking): we recommend Vercel (free tier is enough to start). We need either an invite to your Vercel account or OK to create one for MorphLab.
+- [ ] **DNS access**, or someone on your side who can add the records we send.
+- [ ] **Analytics**: do you want visitor statistics (for example Google Analytics or Vercel Analytics)? If yes, which?
+
+## 9. Reference site
+
+- [ ] **Link to the website you saw**, the one where clicking the house moves the camera forward.
+  - We built the experience from your description. We would like to compare it with that site and make sure we match it and go further.
+
+---
+
+## For developers: where each placeholder lives
+
+Every placeholder in the code is marked `TODO(client)`. Search for that marker to find them all.
+
+| Item                                                                | File                                                                                   |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Logo SVG, domain, company wording, social links                     | `lib/content.ts` (`site`, `socials`)                                                   |
+| Intro animation square positions (re-measure from SVG)              | `lib/logo.ts`, `public/brand/`                                                         |
+| Hero text                                                           | `lib/content.ts` (`hero`)                                                              |
+| Plugin text, sample-copy note                                       | `lib/content.ts` (`plugins`, `pluginsSection.sampleNote`)                              |
+| Demo videos (`demoVideo` per plugin; put files in `public/videos/`) | `lib/content.ts`                                                                       |
+| Why MorphLab, MorphVision figures                                   | `lib/content.ts` (`why`)                                                               |
+| Exhibition date, venue, stand                                       | `lib/content.ts` (`exhibition.facts`)                                                  |
+| Contact details                                                     | `lib/content.ts` (`contact.details`)                                                   |
+| Form destination                                                    | `lib/contact.ts` (`submitDemoRequest`), `lib/content.ts` (`contact.form.notConnected`) |
+| Legal pages                                                         | `lib/content.ts` (`footer`)                                                            |
+| Production domain (falls back to the Vercel URL)                    | `lib/content.ts` (`site.url`), `lib/siteUrl.ts`                                        |
+
+After the logo or the building changes, also refresh:
+
+- the no-WebGL stills in `public/stills/`
+- the link preview image `app/opengraph-image.jpg`
+
+After changing any copy, rebuild the kiosk export (`npm run build:kiosk`).

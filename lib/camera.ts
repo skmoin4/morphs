@@ -1,0 +1,56 @@
+/**
+ * Camera presets per explore state / plugin, in metres (CLAUDE.md §10).
+ * Ported from reference/prototype.html.
+ */
+import type { PluginId } from "./content";
+
+export type Vec3 = readonly [number, number, number];
+
+export interface CameraPreset {
+  position: Vec3;
+  target: Vec3;
+  /** OrbitControls distance limits once the camera has arrived. */
+  minDistance: number;
+  maxDistance: number;
+  /** Share of the portrait push-back (distanceFactor) to apply; 1 = all of it. For presets already framed wide. */
+  portraitScale?: number;
+}
+
+export const CAMERA = {
+  exterior: { position: [31, 21, 35], target: [0, 7, 0], minDistance: 22, maxDistance: 80 },
+  floor: { position: [18, 23, 22], target: [0, 6.9, 0.5], minDistance: 10, maxDistance: 50 },
+} as const satisfies Record<string, CameraPreset>;
+
+export const PLUGIN_CAMERA = {
+  sprinkler: { position: [7, 16, 15], target: [-1.5, 7.2, 1.5], minDistance: 4, maxDistance: 40 },
+  hangers: { position: [-1.2, 9.8, 4.8], target: [-5.5, 7.4, -1], minDistance: 4, maxDistance: 40 },
+  electrical: { position: [10.5, 14, 15], target: [1.5, 7, 3], minDistance: 4, maxDistance: 40 },
+  annotation: { position: [2, 22, 17], target: [0, 6.8, 0], minDistance: 4, maxDistance: 40 },
+} as const satisfies Record<PluginId, CameraPreset>;
+
+/** 3D hotspot positions (world space) for each plugin on Level 1. */
+export const HOTSPOTS = {
+  sprinkler: [-3, 8.35, 1.5],
+  hangers: [-6.5, 8.55, -1.5],
+  electrical: [4.5, 8.25, 5],
+  annotation: [9, 8.6, -4],
+} as const satisfies Record<PluginId, Vec3>;
+
+/**
+ * Portrait screens need the camera further back so the building fits.
+ * Multiplies the camera→target offset (CLAUDE.md §10: 1.5–2.6 on portrait).
+ */
+export function distanceFactor(aspect: number): number {
+  if (aspect < 0.6) return 2.6;
+  if (aspect < 0.8) return 2;
+  if (aspect < 1) return 1.5;
+  return 1;
+}
+
+/** Camera position for a preset after applying the aspect-based distance factor. */
+export function framedPosition(preset: CameraPreset, aspect: number): Vec3 {
+  const f = 1 + (distanceFactor(aspect) - 1) * (preset.portraitScale ?? 1);
+  const [px, py, pz] = preset.position;
+  const [tx, ty, tz] = preset.target;
+  return [tx + (px - tx) * f, ty + (py - ty) * f, tz + (pz - tz) * f];
+}

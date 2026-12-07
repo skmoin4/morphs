@@ -1,0 +1,205 @@
+"use client";
+
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import {
+  AdditiveBlending,
+  BoxGeometry,
+  Color,
+  CurvePath,
+  LineCurve3,
+  Matrix4,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  SphereGeometry,
+  TubeGeometry,
+  Vector3,
+  type Group,
+  type InstancedMesh,
+  type Mesh,
+} from "three";
+import { ELECTRICAL, LEVEL } from "@/lib/mep";
+import {
+  DROP_DURATION,
+  ELECTRICAL_FIXTURES as FIXTURES,
+  ELECTRICAL_TRAY as TRAY,
+  FIXTURE_SWITCH,
+  dropStart,
+  fixtureOnStart,
+  fixtureWindow,
+  WIRE_DURATION,
+  wireStart,
+} from "@/lib/mepSchedule";
+import { radialGlowTexture } from "../scene/textures";
+import { FIXTURE_OFF, FIXTURE_ON, MEP_MATERIALS as M, WIRE_MATERIALS } from "./materials";
+import { backOut, easeInOut, readProgress, seg, visibleScale } from "./progress";
+import type { MepBuildProps } from "./types";
+
+const { tray, circuits, fixtureZs, fixture, wireY, wireStartZ } = ELECTRICAL;
+const TRAY_LENGTH = tray.x1 - tray.x0;
+const WIRE_RADIUS = 0.034;
+const RADIAL = 6;
+const FIXTURE_TOP = fixture.y + 0.03;
+/** Warm light pool on the ceiling tiles around each powered fixture. */
+const HALO_Y = LEVEL.ceilingY + 0.006;
+
+// Tray: perforated-look base plate and two side rails, origin at the start so it extends along +X.
+const trayBaseGeo = new BoxGeometry(TRAY_LENGTH, 0.015, tray.width).translate(TRAY_LENGTH / 2, 0, 0);
+const trayRailGeo = new BoxGeometry(TRAY_LENGTH, tray.height, 0.02).translate(TRAY_LENGTH / 2, tray.height / 2, 0);
+const fixtureFrameGeo = new BoxGeometry(fixture.width, 0.06, fixture.depth);
+const fixtureLensGeo = new BoxGeometry(fixture.width - 0.08, 0.062, fixture.depth - 0.08);
+const haloGeo = new PlaneGeometry(fixture.width * 3.4, fixture.depth * 2.6).rotateX(-Math.PI / 2);
+const sparkGeo = new SphereGeometry(0.05, 10, 8);
+
+interface Wire {
+  geometry: TubeGeometry;
+  segments: number;
+  path: CurvePath<Vector3>;
+}
+
+function polyline(points: Vector3[]): CurvePath<Vector3> {
+  const path = new CurvePath<Vector3>();
+  for (let i = 1; i < points.length; i++) path.add(new LineCurve3(points[i - 1], points[i]));
+  return path;
+}
+
+function tube(points: Vector3[]): Wire {
+  const path = polyline(points);
+  const segments = Math.max(2, Math.ceil(path.getLength() * 8));
+  return { geometry: new TubeGeometry(path, segments, WIRE_RADIUS, RADIAL, false), segments, path };
+}
+
+/** Reveal the first `t` of a tube by draw range (TubeGeometry indexes run along the path). */
+function reveal(wire: Wire, t: number) {
+  wire.geometry.setDrawRange(0, Math.floor(t * wire.segments) * RADIAL * 6);
+}
+
+const lastZ = Math.min(...fixtureZs);
+/** Main run: down out of the tray, then along the fixture column under the duct. */
+const runPoints = (x: number) => [
+  new Vector3(x, tray.y, wireStartZ),
+  new Vector3(x, wireY, wireStartZ),
+  new Vector3(x, wireY, lastZ),
+];
+// Build timeline: lib/mepSchedule.ts.
+
+/**
+ * Electrical Automation: the cable tray extends, fixtures are placed, then
+ * "Smart Loop" wires each circuit in its phase colour (R, Y, B). Each wire
+ * draws itself out of the tray, and every fixture switches on (bloom) the
+ * moment its drop is connected.
+ */
+export function Electrical({ progress }: MepBuildProps) {
+  const group = useRef<Group>(null);
+  const trayGroup = useRef<Group>(null);
+  const frames = useRef<InstancedMesh>(null);
+  const lenses = useRef<InstancedMesh>(null);
+  const halos = useRef<InstancedMesh>(null);
+  const sparks = useRef<(Mesh | null)[]>([]);
+  const state = useRef({ applied: -1, m: new Matrix4(), c: new Color(), p: new Vector3() });
+
+  const wires = useMemo(
+    () =>
+      circuits.map((c) => ({
+        run: tube(runPoints(c.x)),
+        drops: fixtureZs.map((z) => tube([new Vector3(c.x, wireY, z), new Vector3(c.x, FIXTURE_TOP, z)])),
+      })),
+    [],
+  );
+  const haloMaterial = useMemo(
+    () =>
+      new MeshBasicMaterial({
+        map: radialGlowTexture("255,214,150"),
+        transparent: true,
+        blending: AdditiveBlending,
+        depthWrite: false,
+      }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      wires.forEach((w) => [w.run, ...w.drops].forEach((t) => t.geometry.dispose()));
+      haloMaterial.map?.dispose();
+      haloMaterial.dispose();
+    },
+    [wires, haloMaterial],
+  );
+
+  useFrame(() => {
+    const p = readProgress(progress);
+    const s = state.current;
+    if (p === s.applied || !group.current) return;
+    s.applied = p;
+    group.current.visible = p > 0;
+    if (p <= 0) return;
+
+    if (trayGroup.current) trayGroup.current.scale.x = visibleScale(easeInOut(seg(p, ...TRAY)));
+
+    const { m, c } = s;
+    FIXTURES.forEach(({ x, z }, i) => {
+      const k = visibleScale(backOut(seg(p, ...fixtureWindow(i))));
+      m.makeScale(k, k, k).setPosition(x, fixture.y, z);
+      frames.current?.setMatrixAt(i, m);
+      lenses.current?.setMatrixAt(i, m);
+      const on = seg(p, fixtureOnStart(i), fixtureOnStart(i) + FIXTURE_SWITCH);
+      lenses.current?.setColorAt(i, c.lerpColors(FIXTURE_OFF, FIXTURE_ON, on));
+      const h = visibleScale(on);
+      halos.current?.setMatrixAt(i, m.makeScale(h, 1, h).setPosition(x, HALO_Y, z));
+      halos.current?.setColorAt(i, c.setScalar(0.55 * on));
+    });
+
+    wires.forEach((w, ci) => {
+      const t = seg(p, wireStart(ci), wireStart(ci) + WIRE_DURATION);
+      reveal(w.run, t);
+      fixtureZs.forEach((z, di) => reveal(w.drops[di], seg(p, dropStart(ci, z), dropStart(ci, z) + DROP_DURATION)));
+      // Bright tip travelling with the wire while it is being drawn.
+      const spark = sparks.current[ci];
+      if (spark) {
+        spark.visible = t > 0 && t < 1;
+        if (spark.visible) spark.position.copy(w.run.path.getPointAt(t, s.p));
+      }
+    });
+
+    for (const mesh of [frames.current, lenses.current, halos.current]) {
+      if (!mesh) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  });
+
+  return (
+    <group ref={group} name="electrical" visible={false}>
+      <group ref={trayGroup} position={[tray.x0, tray.y, tray.z]}>
+        <mesh geometry={trayBaseGeo} material={M.tray} />
+        <mesh geometry={trayRailGeo} material={M.tray} position={[0, 0, -tray.width / 2]} />
+        <mesh geometry={trayRailGeo} material={M.tray} position={[0, 0, tray.width / 2]} />
+      </group>
+
+      <instancedMesh ref={frames} args={[fixtureFrameGeo, M.fixtureFrame, FIXTURES.length]} frustumCulled={false} />
+      <instancedMesh ref={lenses} args={[fixtureLensGeo, M.fixtureLens, FIXTURES.length]} frustumCulled={false} />
+      <instancedMesh
+        ref={halos}
+        args={[haloGeo, haloMaterial, FIXTURES.length]}
+        frustumCulled={false}
+        renderOrder={3}
+      />
+
+      {wires.map((w, ci) => (
+        <group key={ci}>
+          <mesh geometry={w.run.geometry} material={WIRE_MATERIALS[circuits[ci].phase]} frustumCulled={false} />
+          {w.drops.map((d, di) => (
+            <mesh key={di} geometry={d.geometry} material={WIRE_MATERIALS[circuits[ci].phase]} frustumCulled={false} />
+          ))}
+          <mesh
+            ref={(el) => {
+              sparks.current[ci] = el;
+            }}
+            geometry={sparkGeo}
+            material={M.spark}
+            visible={false}
+          />
+        </group>
+      ))}
+    </group>
+  );
+}
