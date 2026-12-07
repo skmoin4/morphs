@@ -66,6 +66,12 @@ export const stageFrame = {
   explode: 0,
   /** Work light over the Level 1 ceiling void, 0..1. */
   work: 0,
+  /**
+   * Scroll story X-ray (components/three/scene/XRay.tsx): the scanner sweep that
+   * turns the facade into a blueprint wireframe (enter), then the one that
+   * restores it (exit). Each 0..1; only read in the scroll camera mode.
+   */
+  xray: { enter: 0, exit: 0 },
   cameraMode: "scroll" as CameraMode,
   /** Where the camera is looking (world), written by whichever rig drives it. */
   lookAt: { x: 0, y: 7, z: 0 },

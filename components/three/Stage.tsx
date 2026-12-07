@@ -7,6 +7,8 @@ import { SceneEnvironment } from "./scene/Environment";
 import { Ground } from "./scene/Ground";
 import { Lights } from "./scene/Lights";
 import { Trees } from "./scene/Trees";
+import { XRay } from "./scene/XRay";
+import { MorphClock } from "./fx/MorphClock";
 import { CameraRig } from "./CameraRig";
 import { ScrollDriver } from "./ScrollDriver";
 import { IntroCubes } from "./intro/IntroCubes";
@@ -31,6 +33,8 @@ export function Stage() {
       <Ground />
       <Trees count={isMobile ? 8 : undefined} />
       <Building />
+      <XRay />
+      <MorphClock />
       <CameraRig />
       <ExploreCameraRig />
       <Hotspots />

@@ -13,7 +13,9 @@ import {
   hangerStart as startOf,
   type HangerKind as Kind,
 } from "@/lib/mepSchedule";
+import { MORPH_CHANNELS, setSweep } from "../fx/blueprint";
 import { MEP_MATERIALS as M } from "./materials";
+import { MorphSweep } from "./MorphSweep";
 import { PlacementGlow } from "./PlacementGlow";
 import { backOut, easeOut, readProgress, seg, visibleScale } from "./progress";
 import type { MepBuildProps, ProgressInput } from "./types";
@@ -47,6 +49,9 @@ const GLOWS = DEFS.map((d, i) => ({
   position: [d.x, d.kind === "pipe" ? SPRINKLER.main.y : LEVEL.slabY - d.rodLength, d.z] as const,
   at: hangerPlaced(i),
 }));
+
+/** Blueprint → steel: the front trails the placement sweep along x. */
+const SWEEP = { start: 0.2, x0: -10, x1: 10.6 } as const;
 
 const RODS = DEFS.flatMap((d, i) => d.rods.map((dz) => ({ i, dz })));
 const BARS = DEFS.flatMap((d, i) => (d.bar ? [{ i, length: d.bar }] : []));
@@ -86,6 +91,7 @@ export function Hangers({ progress, sprinkler, electrical }: HangersProps) {
     if (key === s.key || !group.current) return;
     s.key = key;
     group.current.visible = p > 0;
+    setSweep(MORPH_CHANNELS.hangers, p, SWEEP.start, SWEEP.x0, SWEEP.x1);
     if (p <= 0) return;
 
     // System gate: fades the hangers of a system in as it finishes building.
@@ -134,6 +140,7 @@ export function Hangers({ progress, sprinkler, electrical }: HangersProps) {
         rgb="200,225,240"
         weight={(i) => hangerGate(DEFS[i].kind, readProgress(sprinkler), readProgress(electrical))}
       />
+      <MorphSweep channel={MORPH_CHANNELS.hangers} progress={progress} color="207,227,240" />
     </group>
   );
 }

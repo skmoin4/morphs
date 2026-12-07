@@ -5,7 +5,8 @@ import { explore, phases, pluginById, pluginsSection, type PluginId } from "@/li
 import { CHAPTER_ORDER } from "@/lib/journey";
 import { hangerCount } from "@/lib/mep";
 import { useAppStore } from "@/lib/store";
-import { goFloor, nextPlugin, replayPlugin } from "./ExploreController";
+import { goFloor, nextPlugin } from "./ExploreController";
+import { RunDialog } from "./RunDialog";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -101,17 +102,13 @@ export function SidePanel() {
         </ul>
       )}
 
+      <RunDialog id={shown} />
+
       <p aria-live="polite" className="mt-4 min-h-[1.4em] font-mono text-[11px] text-white/75">
         {stat}
       </p>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <PanelButton onClick={replayPlugin}>
-          <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 stroke-current" fill="none" strokeWidth="1.6">
-            <path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v2.5h2.5" />
-          </svg>
-          {explore.system.replay}
-        </PanelButton>
         <PanelButton onClick={nextPlugin} accent>
           {explore.system.next}
           <span className="sr-only">: {next.name}</span>

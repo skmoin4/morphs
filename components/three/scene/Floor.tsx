@@ -11,6 +11,7 @@ import {
   type InstancedMesh,
 } from "three";
 import { BUILDING, GLASS } from "@/lib/building";
+import { withXray } from "../fx/blueprint";
 import { windowBaysTexture } from "./textures";
 
 const { width: FW, depth: FD, floorHeight: FH, mullionSpacing } = BUILDING;
@@ -48,7 +49,8 @@ export function createFloorMaterials(seed: number, fadeable = false) {
     }),
   };
   if (fadeable) for (const m of Object.values(mats)) m.transparent = true;
-  return mats;
+  // Scroll story X-ray (scene/XRay.tsx). Glass is faint: boost it so its edges read in the wireframe.
+  return withXray(mats, { glass: 1 / mats.glass.opacity });
 }
 export type FloorMaterials = ReturnType<typeof createFloorMaterials>;
 

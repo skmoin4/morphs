@@ -68,19 +68,25 @@ function setLevel(open: 0 | 1) {
 /** Plays one plugin's build from scratch; the system stays built afterwards. */
 async function runBuild(id: PluginId) {
   const { mep } = stageFrame;
-  if (id === "annotation") {
-    // Tags need elements to tag: quickly place whatever is not built yet.
-    for (const k of ["sprinkler", "electrical", "hangers"] as const) {
-      if (mep[k].current >= 1) continue;
-      gsap.killTweensOf(mep[k]);
-      const done = await tween(mep[k], { current: 1, duration: BUILD_DURATION[k] * PREBUILD_SHARE, ease: "none" });
-      if (!done) return;
-      store().markBuilt(k);
+  store().patchExplore({ running: id });
+  try {
+    if (id === "annotation") {
+      // Tags need elements to tag: quickly place whatever is not built yet.
+      for (const k of ["sprinkler", "electrical", "hangers"] as const) {
+        if (mep[k].current >= 1) continue;
+        gsap.killTweensOf(mep[k]);
+        const done = await tween(mep[k], { current: 1, duration: BUILD_DURATION[k] * PREBUILD_SHARE, ease: "none" });
+        if (!done) return;
+        store().markBuilt(k);
+      }
     }
+    gsap.killTweensOf(mep[id]);
+    mep[id].current = 0;
+    if (await tween(mep[id], { current: 1, duration: BUILD_DURATION[id], ease: "none" })) store().markBuilt(id);
+  } finally {
+    // A newer run of the same plugin may have taken over.
+    if (store().running === id && !gsap.isTweening(mep[id])) store().patchExplore({ running: null });
   }
-  gsap.killTweensOf(mep[id]);
-  mep[id].current = 0;
-  if (await tween(mep[id], { current: 1, duration: BUILD_DURATION[id], ease: "none" })) store().markBuilt(id);
 }
 
 /** Opens explore mode (from the hero CTA, a building click or "See it in 3D"). */
@@ -91,7 +97,14 @@ export function enterExplore(dest: "exterior" | "floor" | PluginId = "floor") {
     lastInput = performance.now();
     returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     stageFrame.cameraMode = "explore";
-    s.patchExplore({ exploreOpen: true, exploreState: "exterior", currentPlugin: null, arrived: false, built: NOTHING_BUILT });
+    s.patchExplore({
+      exploreOpen: true,
+      exploreState: "exterior",
+      currentPlugin: null,
+      arrived: false,
+      built: NOTHING_BUILT,
+      running: null,
+    });
     // Start from an empty ceiling: clear whatever the scroll story had built.
     for (const id of CHAPTER_ORDER) {
       gsap.killTweensOf(stageFrame.mep[id]);
@@ -128,12 +141,14 @@ export async function focusPlugin(plugin: PluginId) {
   await flyTo(PLUGIN_CAMERA[plugin], FLY.system);
   if (id !== nav) return;
   store().patchExplore({ arrived: true });
-  await runBuild(plugin);
+  // A visitor presses Run in the plugin dialog (SidePanel); the auto tour presses it for them.
+  if (store().tourActive) await runBuild(plugin);
 }
 
-export function replayPlugin() {
-  const { currentPlugin } = store();
-  if (currentPlugin) void runBuild(currentPlugin);
+/** The plugin dialog's Run button: plays the current plugin's build (again). */
+export function runPlugin() {
+  const { currentPlugin, running } = store();
+  if (currentPlugin && running !== currentPlugin) void runBuild(currentPlugin);
 }
 
 export function nextPlugin() {
@@ -168,7 +183,14 @@ export async function exitExplore() {
   for (const id of CHAPTER_ORDER) gsap.killTweensOf(stageFrame.mep[id]);
   exploreFrame.autoRotate = false;
   stageFrame.cameraMode = "scroll";
-  store().patchExplore({ exploreOpen: false, exploreState: "exterior", currentPlugin: null, arrived: false, tourActive: false });
+  store().patchExplore({
+    exploreOpen: false,
+    exploreState: "exterior",
+    currentPlugin: null,
+    arrived: false,
+    tourActive: false,
+    running: null,
+  });
   returnFocus?.focus({ preventScroll: true });
   returnFocus = null;
   await curtain(0, 0.5);

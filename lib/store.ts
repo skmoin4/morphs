@@ -40,6 +40,8 @@ interface AppState {
   arrived: boolean;
   /** Plugins whose build has completed in this explore session. */
   built: Record<PluginId, boolean>;
+  /** Plugin whose build is playing right now (after Run, or pressed by the tour). */
+  running: PluginId | null;
   tourActive: boolean;
   /** Full-screen layer that takes orbit drags and building clicks in explore mode. */
   exploreRegion: HTMLElement | null;
@@ -68,7 +70,7 @@ interface AppState {
 
 type ExplorePatch = Pick<
   AppState,
-  "exploreOpen" | "exploreState" | "currentPlugin" | "arrived" | "built" | "tourActive"
+  "exploreOpen" | "exploreState" | "currentPlugin" | "arrived" | "built" | "tourActive" | "running"
 >;
 
 export const NOTHING_BUILT: Record<PluginId, boolean> = {
@@ -95,6 +97,7 @@ export const useAppStore = create<AppState>()((set) => ({
   currentPlugin: null,
   arrived: false,
   built: NOTHING_BUILT,
+  running: null,
   tourActive: false,
   exploreRegion: null,
   kiosk: false,

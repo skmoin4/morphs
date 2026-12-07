@@ -274,12 +274,58 @@ export const explore = {
     title: "Level 1, above the ceiling",
     sub: "Pick a system to watch its plugin lay it out.",
   },
-  system: { back: "Back to Level 1", replay: "Replay", next: "Next plugin", phasesLabel: "Phase colours" },
+  system: { back: "Back to Level 1", next: "Next plugin", phasesLabel: "Phase colours" },
   autoTour: "Auto tour",
   stopTour: "Stop tour",
   exit: "Exit 3D",
   attract: "Touch to explore",
   videoPlaceholder: "Plugin demo video goes here",
+} as const;
+
+/**
+ * Explore mode "Run" dialog: a stand-in for the plugin's own dialog in Revit.
+ * The visitor presses Run and the plugin lays the system out (the auto tour
+ * presses it by itself). Settings describe the 3D demo scene only, not
+ * product limits.
+ * TODO(client): replace with the real fields of each plugin's dialog (a screenshot is enough).
+ */
+export const runDialog = {
+  label: "Plugin dialog, demo",
+  host: "Revit add-in",
+  settingsLabel: "Settings used in this demo",
+  run: "Run",
+  running: "Running",
+  again: "Run again",
+  ready: "Ready. Press Run to place it on Level 1.",
+  /** e.g. "Heads placed 12 / 35". */
+  count: (label: string, placed: number, total: number) => `${label} ${placed} / ${total}`,
+  done: "Done",
+  settings: {
+    sprinkler: [
+      { label: "Head family", value: "K80" },
+      { label: "Spacing", value: "3.0 × 3.0 m" },
+      { label: "Branch lines", value: "7" },
+      { label: "Host", value: "Level 1 ceiling" },
+    ],
+    hangers: [
+      { label: "Hanger types", value: "Trapeze, clevis" },
+      { label: "Services", value: "Duct, pipe, cable tray" },
+      { label: "Spacing", value: "By service type" },
+      { label: "Family naming", value: "Morph" },
+    ],
+    electrical: [
+      { label: "Mode", value: "Smart Loop" },
+      { label: "Fixtures", value: "12 selected" },
+      { label: "Phases", value: "R · Y · B" },
+      { label: "Circuits", value: "4" },
+    ],
+    annotation: [
+      { label: "Rules", value: "ISO 19650" },
+      { label: "Layout", value: "Label rails, no overlaps" },
+      { label: "Elevations", value: "BOD / BOP" },
+      { label: "View", value: "Level 1 ceiling plan" },
+    ],
+  } satisfies Record<PluginId, readonly { label: string; value: string }[]>,
 } as const;
 
 /** Exhibition kiosk (/kiosk): attract loop and start-up screens. */

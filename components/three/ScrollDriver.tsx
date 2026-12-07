@@ -12,6 +12,7 @@ import {
   storyExplode,
   storyLift,
   storyWork,
+  storyXray,
 } from "@/lib/journey";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
@@ -55,6 +56,9 @@ export function ScrollDriver() {
     stageFrame.explode = isMobile ? 0 : storyExplode(s.story);
     stageFrame.lift = storyLift(s.story);
     stageFrame.work = storyWork(s.story);
+    const xray = storyXray(s.story);
+    stageFrame.xray.enter = xray.enter;
+    stageFrame.xray.exit = xray.exit;
     CHAPTER_ORDER.forEach((id, i) => {
       stageFrame.mep[id].current = chapterBuild(s.chapters[i]);
       // Reduced motion: the camera holds the preset itself.

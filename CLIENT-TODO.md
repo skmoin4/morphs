@@ -34,6 +34,10 @@ Please also confirm these claims, which appear across the site:
 - [ ] Smart Annotation includes an **AI chat copilot**.
 - [ ] Users can load **their own families and naming**, for sprinklers and hangers.
 
+- [ ] **Plugin dialog fields.** In the 3D explorer, each plugin opens a small "Run" window, like the plugin's own window in Revit. A visitor presses Run and the plugin places its elements.
+  - Please send a screenshot of each plugin's real dialog, so the fields and wording match.
+  - _Today:_ sample fields that describe the demo model only (for example "Head family K80", "Spacing 3.0 × 3.0 m", "Mode Smart Loop").
+
 ## 3. Demo videos
 
 - [ ] **One screen recording from Revit per plugin** (4 in total).
@@ -107,6 +111,7 @@ Every placeholder in the code is marked `TODO(client)`. Search for that marker t
 | Intro animation square positions (re-measure from SVG)              | `lib/logo.ts`, `public/brand/`                                                         |
 | Hero text                                                           | `lib/content.ts` (`hero`)                                                              |
 | Plugin text, sample-copy note                                       | `lib/content.ts` (`plugins`, `pluginsSection.sampleNote`)                              |
+| Plugin "Run" dialog fields                                          | `lib/content.ts` (`runDialog.settings`)                                                |
 | Demo videos (`demoVideo` per plugin; put files in `public/videos/`) | `lib/content.ts`                                                                       |
 | Why MorphLab, MorphVision figures                                   | `lib/content.ts` (`why`)                                                               |
 | Exhibition date, venue, stand                                       | `lib/content.ts` (`exhibition.facts`)                                                  |

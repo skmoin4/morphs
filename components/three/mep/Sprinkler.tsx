@@ -12,7 +12,9 @@ import {
   sprinklerHeadPlaced,
   sprinklerHeadStart as headStart,
 } from "@/lib/mepSchedule";
-import { MEP_MATERIALS as M } from "./materials";
+import { MORPH_CHANNELS, setSweep } from "../fx/blueprint";
+import { FLOW, MEP_MATERIALS as M } from "./materials";
+import { MorphSweep } from "./MorphSweep";
 import { PlacementGlow } from "./PlacementGlow";
 import { backOut, easeInOut, easeOut, readProgress, seg, visibleScale } from "./progress";
 import type { MepBuildProps } from "./types";
@@ -35,6 +37,14 @@ const teeGeo = new SphereGeometry(main.radius * 1.35, 12, 8);
 const dropGeo = new CylinderGeometry(0.022, 0.022, DROP, 8).translate(0, DROP / 2, 0);
 const deflectorGeo = new CylinderGeometry(0.1, 0.1, 0.016, 18).translate(0, 0.012, 0);
 const bulbGeo = new SphereGeometry(0.032, 10, 8).translate(0, 0.07, 0);
+
+/**
+ * Blueprint → metal: the pipework is laid out as blueprint first, then the
+ * morph front sweeps along x just behind the heads, branch by branch.
+ */
+const SWEEP = { start: 0.5, x0: -11.2, x1: 11.2 } as const;
+/** Water charges the pipes once the last heads are in. */
+const WATER = [0.93, 1] as const;
 
 /** Each head flashes as it lands (lib/mepSchedule.ts has the build timeline). */
 const HEAD_GLOWS = HEADS.map(({ x, z }, i) => ({ position: [x, HEAD_BASE_Y, z] as const, at: sprinklerHeadPlaced(i) }));
@@ -60,6 +70,8 @@ export function Sprinkler({ progress }: MepBuildProps) {
     if (p === s.applied || !group.current) return;
     s.applied = p;
     group.current.visible = p > 0;
+    setSweep(MORPH_CHANNELS.sprinkler, p, SWEEP.start, SWEEP.x0, SWEEP.x1);
+    FLOW.sprinkler.value = seg(p, ...WATER);
     if (p <= 0) return;
 
     const m = s.m;
@@ -94,6 +106,7 @@ export function Sprinkler({ progress }: MepBuildProps) {
       <instancedMesh ref={deflectors} args={[deflectorGeo, M.chrome, HEADS.length]} frustumCulled={false} />
       <instancedMesh ref={bulbs} args={[bulbGeo, M.bulb, HEADS.length]} frustumCulled={false} />
       <PlacementGlow items={HEAD_GLOWS} progress={progress} rgb="255,120,110" />
+      <MorphSweep channel={MORPH_CHANNELS.sprinkler} progress={progress} color="255,110,95" />
     </group>
   );
 }

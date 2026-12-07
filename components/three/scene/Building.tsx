@@ -9,6 +9,7 @@ import { isScenePointerTarget } from "@/lib/pointer";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
 import { enterExplore, goFloor } from "../explore/ExploreController";
+import { withXray } from "../fx/blueprint";
 import { MepLevel } from "../mep/MepLevel";
 import { Floor, type FloorMaterials } from "./Floor";
 import { refreshShadows } from "./Lights";
@@ -17,19 +18,20 @@ const { width: FW, depth: FD, floorHeight: FH, floors: NF, targetFloor } = BUILD
 
 function Roof() {
   const mats = useMemo(
-    () => ({
-      // Transparent at full opacity from the start: the roof fades out when the floors lift.
-      slab: new MeshStandardMaterial({ color: "#4c5960", roughness: 0.85, transparent: true }),
-      plant: new MeshStandardMaterial({ color: "#56636b", roughness: 0.6, metalness: 0.25, transparent: true }),
-      // Morph Blue parapet. HDR emissive (> 1) so only this band crosses the bloom threshold.
-      accent: new MeshStandardMaterial({
-        color: "#03283a",
-        emissive: "#0f8fd6",
-        emissiveIntensity: 2.3,
-        roughness: 0.35,
-        transparent: true,
+    () =>
+      withXray({
+        // Transparent at full opacity from the start: the roof fades out when the floors lift.
+        slab: new MeshStandardMaterial({ color: "#4c5960", roughness: 0.85, transparent: true }),
+        plant: new MeshStandardMaterial({ color: "#56636b", roughness: 0.6, metalness: 0.25, transparent: true }),
+        // Morph Blue parapet. HDR emissive (> 1) so only this band crosses the bloom threshold.
+        accent: new MeshStandardMaterial({
+          color: "#03283a",
+          emissive: "#0f8fd6",
+          emissiveIntensity: 2.3,
+          roughness: 0.35,
+          transparent: true,
+        }),
       }),
-    }),
     [],
   );
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
@@ -69,14 +71,15 @@ function Roof() {
 /** Ground-floor entrance canopy with warm downlight strips: gives the building human scale. */
 function Entrance() {
   const mats = useMemo(
-    () => ({
-      frame: new MeshStandardMaterial({ color: "#2a3338", roughness: 0.4, metalness: 0.7 }),
-      light: new MeshStandardMaterial({
-        color: "#2b1a0a",
-        emissive: "#ffc27a",
-        emissiveIntensity: 3.2,
+    () =>
+      withXray({
+        frame: new MeshStandardMaterial({ color: "#2a3338", roughness: 0.4, metalness: 0.7 }),
+        light: new MeshStandardMaterial({
+          color: "#2b1a0a",
+          emissive: "#ffc27a",
+          emissiveIntensity: 3.2,
+        }),
       }),
-    }),
     [],
   );
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);

@@ -32,6 +32,12 @@ export const storyCamera = (s: number) => (s < 0.44 ? seg(s, 0, 0.42) : 1 + seg(
 export const storyExplode = (s: number) => seg(s, 0.04, 0.4) - seg(s, 0.46, 0.86);
 export const storyLift = (s: number) => seg(s, 0.44, 0.9);
 export const storyWork = (s: number) => seg(s, 0.52, 0.96);
+/**
+ * X-ray: a scanner sweeps through the exploded building and turns it into a
+ * see-through blueprint, holds, then a second sweep restores it before the
+ * upper floors start to fade (storyLift reaches its fade at s ≈ 0.58).
+ */
+export const storyXray = (s: number) => ({ enter: seg(s, 0.1, 0.3), exit: seg(s, 0.38, 0.56) });
 
 /* ---------- Plugin chapters (progress c) ---------- */
 

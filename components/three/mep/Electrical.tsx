@@ -31,7 +31,9 @@ import {
   wireStart,
 } from "@/lib/mepSchedule";
 import { radialGlowTexture } from "../scene/textures";
-import { FIXTURE_OFF, FIXTURE_ON, MEP_MATERIALS as M, WIRE_MATERIALS } from "./materials";
+import { MORPH_CHANNELS, setSweep } from "../fx/blueprint";
+import { FIXTURE_OFF, FIXTURE_ON, FLOW, MEP_MATERIALS as M, WIRE_MATERIALS } from "./materials";
+import { MorphSweep } from "./MorphSweep";
 import { backOut, easeInOut, readProgress, seg, visibleScale } from "./progress";
 import type { MepBuildProps } from "./types";
 
@@ -83,6 +85,11 @@ const runPoints = (x: number) => [
 ];
 // Build timeline: lib/mepSchedule.ts.
 
+/** Blueprint → metal: the front follows the circuits along x, each one just after its wire is drawn. */
+const SWEEP = { start: 0.7, x0: -11.6, x1: 11.6 } as const;
+/** Current pulses start flowing as the Smart Loop wiring begins. */
+const CURRENT = [0.45, 0.6] as const;
+
 /**
  * Electrical Automation: the cable tray extends, fixtures are placed, then
  * "Smart Loop" wires each circuit in its phase colour (R, Y, B). Each wire
@@ -131,6 +138,8 @@ export function Electrical({ progress }: MepBuildProps) {
     if (p === s.applied || !group.current) return;
     s.applied = p;
     group.current.visible = p > 0;
+    setSweep(MORPH_CHANNELS.electrical, p, SWEEP.start, SWEEP.x0, SWEEP.x1);
+    FLOW.electrical.value = seg(p, ...CURRENT);
     if (p <= 0) return;
 
     if (trayGroup.current) trayGroup.current.scale.x = visibleScale(easeInOut(seg(p, ...TRAY)));
@@ -183,6 +192,8 @@ export function Electrical({ progress }: MepBuildProps) {
         frustumCulled={false}
         renderOrder={3}
       />
+
+      <MorphSweep channel={MORPH_CHANNELS.electrical} progress={progress} color="255,197,110" />
 
       {wires.map((w, ci) => (
         <group key={ci}>

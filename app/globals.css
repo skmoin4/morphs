@@ -429,6 +429,25 @@ html.explore-open {
   }
 }
 
+/* Explore "Run" dialog: the Run button breathes until it is pressed. */
+.run-button[data-idle="true"] {
+  animation: run-pulse 2.2s var(--ease-power3-in-out) infinite;
+}
+@keyframes run-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-button[data-idle="true"] {
+    animation: none;
+  }
+}
+
 /* Hotspot: pulsing accent ring with its plugin name, pops in one by one. */
 .hotspot {
   position: absolute;
