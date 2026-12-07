@@ -38,6 +38,11 @@ Please also confirm these claims, which appear across the site:
   - Please send a screenshot of each plugin's real dialog, so the fields and wording match.
   - _Today:_ sample fields that describe the demo model only (for example "Head family K80", "Spacing 3.0 × 3.0 m", "Mode Smart Loop").
 
+- [ ] **Plan view drawing (Electrical and Smart Annotation).** These two plugins are shown on a Level 1 plan, like a Revit plan view: Smart Loop wiring with R / Y / B phases and circuit tags, then Smart Annotation tags on two label rails.
+  - Please send a plan of a real project (a PDF or a Revit screenshot is enough) if you want the drawing to match your own work, plus the tag and circuit naming you use.
+  - _Today:_ a sample office layout (stair, lift, meeting rooms, pantry), panel "DB-L1" and 8 sample tags (for example "SA duct 1000×450, BOD +3225").
+  - The electrical demo also shows a live **DB-L1 panel schedule** with the load per phase. _Today:_ every LED panel counts as 36 W (a sample value). Please send real fixture wattages, or tell us to show fixture counts only.
+
 ## 3. Demo videos
 
 - [ ] **One screen recording from Revit per plugin** (4 in total).
@@ -112,6 +117,8 @@ Every placeholder in the code is marked `TODO(client)`. Search for that marker t
 | Hero text                                                           | `lib/content.ts` (`hero`)                                                              |
 | Plugin text, sample-copy note                                       | `lib/content.ts` (`plugins`, `pluginsSection.sampleNote`)                              |
 | Plugin "Run" dialog fields                                          | `lib/content.ts` (`runDialog.settings`)                                                |
+| Plan view text (titles, rooms, legend, tags)                        | `lib/content.ts` (`planView`, `annotationTags`); layout in `lib/plan.ts`               |
+| Panel schedule (sample fixture wattage)                             | `lib/content.ts` (`panelSchedule.fixtureWatts`)                                        |
 | Demo videos (`demoVideo` per plugin; put files in `public/videos/`) | `lib/content.ts`                                                                       |
 | Why MorphLab, MorphVision figures                                   | `lib/content.ts` (`why`)                                                               |
 | Exhibition date, venue, stand                                       | `lib/content.ts` (`exhibition.facts`)                                                  |

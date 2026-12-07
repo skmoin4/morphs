@@ -72,6 +72,12 @@ export const stageFrame = {
    * restores it (exit). Each 0..1; only read in the scroll camera mode.
    */
   xray: { enter: 0, exit: 0 },
+  /**
+   * Plan view (components/three/plan/PlanView.tsx), written there each frame:
+   * `sheet` is how far the drawing has replaced the 3D services (0..1);
+   * `electrical` / `annotation` are which drawing shows (they sum to ≤ 1).
+   */
+  plan: { sheet: 0, electrical: 0, annotation: 0 },
   cameraMode: "scroll" as CameraMode,
   /** Where the camera is looking (world), written by whichever rig drives it. */
   lookAt: { x: 0, y: 7, z: 0 },

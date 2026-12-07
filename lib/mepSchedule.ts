@@ -4,7 +4,8 @@
  * from it (components/three/mep) and the chapter panels count from it, so the
  * live counters always match what is on screen.
  */
-import { ELECTRICAL, HANGERS, SPRINKLER, TAG_LAYOUT } from "./mep";
+import { ELECTRICAL, HANGERS, SPRINKLER } from "./mep";
+import { PLAN_TAGS } from "./plan";
 import type { PluginId } from "./content";
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -74,10 +75,19 @@ export const fixturePowered = (i: number) => fixtureOnStart(i) + FIXTURE_SWITCH 
 
 /* ---------- Smart Annotation ---------- */
 
-export const tagStart = (i: number) => 0.04 + 0.125 * i;
-export const TAG_LEADER = 0.09;
-/** A tag counts once its label shows (leader fully drawn). */
-export const tagPlaced = (i: number) => tagStart(i) + 0.02 + TAG_LEADER;
+/*
+ * Before → after: first the tags a person would place by hand pop in where
+ * they land (overlapping, leaders crossing), then Smart Annotation moves each
+ * one onto its clean rail. A tag counts once it sits on its rail.
+ */
+export const messyStart = (i: number) => 0.02 + 0.028 * i;
+export const MESSY_POP = 0.05;
+/** When tag i starts moving onto its rail (the 3D view places it then). */
+export const tagStart = (i: number) => 0.36 + 0.07 * i;
+export const TAG_MOVE = 0.08;
+/** 3D view: the leader draws over the second half of the move. */
+export const TAG_LEADER = 0.06;
+export const tagPlaced = (i: number) => tagStart(i) + TAG_MOVE;
 
 /* ---------- Counters ---------- */
 
@@ -91,7 +101,7 @@ const countAt = (times: readonly number[], p: number) => times.filter((t) => p >
 
 const SPRINKLER_TIMES = SPRINKLER_HEADS.map((_, i) => sprinklerHeadPlaced(i));
 const FIXTURE_TIMES = ELECTRICAL_FIXTURES.map((_, i) => fixturePowered(i));
-const TAG_TIMES = TAG_LAYOUT.map((_, i) => tagPlaced(i));
+const TAG_TIMES = PLAN_TAGS.map((_, i) => tagPlaced(i));
 
 /** Elements placed at build progress p, out of the total the demo places. */
 export function placedAt(id: PluginId, p: number, built: BuiltSystems): { placed: number; total: number } {

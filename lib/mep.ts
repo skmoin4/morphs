@@ -56,18 +56,20 @@ export function hangerCount(built: { sprinkler: boolean; electrical: boolean }):
 }
 
 /**
- * Smart Annotation tags. Each label sits on a rail at (slot, rail.y, rail.z);
- * slots are ordered like the anchors along x so leaders never cross.
- * Text lives in content.ts (annotationTags), same order.
+ * Smart Annotation tags in the 3D view (explore "3D" toggle, and Level 1 once
+ * tagged). Each label sits on a rail at (slot, rail.y, rail.z); slots are
+ * ordered like the anchors along x so leaders never cross. Text lives in
+ * content.ts (annotationTags), same order. The plan view uses lib/plan.ts.
  */
 export const TAG_LAYOUT: readonly { anchor: Vec3; rail: 0 | 1; slot: number }[] = [
   { anchor: [-5, 3.45, -1.5], rail: 1, slot: -3.6 },
   { anchor: [0, 3.5, -4.5], rail: 1, slot: 2 },
   { anchor: [7.5, 2.94, -6.8], rail: 1, slot: 7.6 },
-  { anchor: [4.5, 3.75, 1.5], rail: 0, slot: 5 },
+  { anchor: [4.5, 3.75, 1.5], rail: 0, slot: 4.6 },
   { anchor: [-6, 3.75, -4], rail: 1, slot: -9.2 },
   { anchor: [-2, 3.45, 5], rail: 0, slot: -1.6 },
   { anchor: [-4.5, 2.96, 1.5], rail: 0, slot: -8.2 },
+  { anchor: [9, 3, 6.5], rail: 0, slot: 9.8 },
 ];
 
 /** Label rails (floor-local): front rail over the sprinkler/tray zone, back rail over the ducts. */

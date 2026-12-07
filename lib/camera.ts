@@ -14,7 +14,29 @@ export interface CameraPreset {
   maxDistance: number;
   /** Share of the portrait push-back (distanceFactor) to apply; 1 = all of it. For presets already framed wide. */
   portraitScale?: number;
+  /**
+   * Plan view: straight down on Level 1 (lib/plan.ts). The rigs replace the
+   * preset distance with one that fits the drawing to the free screen area.
+   */
+  plan?: boolean;
 }
+
+/** Vertical field of view of the stage camera, degrees. */
+export const CAMERA_FOV = 38;
+
+/** Level 1 ceiling in world space: the plane the plan drawing lies on. */
+const PLAN_Y = 6.9;
+/**
+ * Top-down view of Level 1, north (−z) up. The small tilt (≈ 0.03 rad) keeps
+ * lookAt well defined and gives the arc in a direction to come from.
+ */
+const PLAN_VIEW: CameraPreset = {
+  position: [0, PLAN_Y + 50, 1.5],
+  target: [0, PLAN_Y, 0],
+  minDistance: 14,
+  maxDistance: 140,
+  plan: true,
+};
 
 export const CAMERA = {
   exterior: { position: [31, 21, 35], target: [0, 7, 0], minDistance: 22, maxDistance: 80 },
@@ -24,9 +46,16 @@ export const CAMERA = {
 export const PLUGIN_CAMERA = {
   sprinkler: { position: [7, 16, 15], target: [-1.5, 7.2, 1.5], minDistance: 4, maxDistance: 40 },
   hangers: { position: [-1.2, 9.8, 4.8], target: [-5.5, 7.4, -1], minDistance: 4, maxDistance: 40 },
+  // Wires and tags live in plan views in Revit: these two are shown as a drawing.
+  electrical: PLAN_VIEW,
+  annotation: PLAN_VIEW,
+} as const satisfies Record<PluginId, CameraPreset>;
+
+/** The two plan view plugins seen in the 3D model instead (explore "3D" toggle). */
+export const MODEL_CAMERA = {
   electrical: { position: [10.5, 14, 15], target: [1.5, 7, 3], minDistance: 4, maxDistance: 40 },
   annotation: { position: [2, 22, 17], target: [0, 6.8, 0], minDistance: 4, maxDistance: 40 },
-} as const satisfies Record<PluginId, CameraPreset>;
+} as const satisfies Record<"electrical" | "annotation", CameraPreset>;
 
 /** 3D hotspot positions (world space) for each plugin on Level 1. */
 export const HOTSPOTS = {

@@ -14,6 +14,7 @@ import { ScrollDriver } from "./ScrollDriver";
 import { IntroCubes } from "./intro/IntroCubes";
 import { ExploreCameraRig } from "./explore/CameraRig";
 import { Hotspots } from "./explore/Hotspots";
+import { PlanView } from "./plan/PlanView";
 
 /** Leva MEP panel: development builds only (the import is dropped from production). */
 const MepDev = process.env.NODE_ENV === "development" ? lazy(() => import("./dev/MepDev")) : null;
@@ -38,6 +39,8 @@ export function Stage() {
       <CameraRig />
       <ExploreCameraRig />
       <Hotspots />
+      {/* After both camera rigs: the drawing is mapped with this frame's camera. */}
+      <PlanView />
       {/* After CameraRig: the squares start glued to this frame's camera. */}
       <IntroCubes />
       {MepDev && (

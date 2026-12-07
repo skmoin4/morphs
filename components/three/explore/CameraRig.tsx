@@ -3,9 +3,10 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Fog, MathUtils, Vector3, type PerspectiveCamera } from "three";
-import { CAMERA, distanceFactor } from "@/lib/camera";
+import { CAMERA, distanceFactor, type CameraPreset } from "@/lib/camera";
 import { exploreFrame, exploreOffset, ORBIT_RESUME_MS } from "@/lib/explore";
 import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
+import { planFraming } from "@/lib/plan";
 import { applyPose, copyPose, lerpPose, makePose, poseFromPoints, poseFromPreset } from "@/lib/pose";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
@@ -123,8 +124,9 @@ export function ExploreCameraRig() {
       s.user.zoom = 1;
     }
 
-    const dest = exploreFrame.dest ?? CAMERA.exterior;
+    const dest: CameraPreset = exploreFrame.dest ?? CAMERA.exterior;
     poseFromPreset(dest, aspect, s.to);
+    if (dest.plan) s.to.radius = planFraming(size.width, size.height, "explore").radius;
     const t = exploreFrame.fly.t;
     const pose = t >= 1 ? copyPose(s.to, s.out) : lerpPose(s.from, s.to, t, s.out);
 
@@ -140,7 +142,9 @@ export function ExploreCameraRig() {
         dest.maxDistance * distanceFactor(aspect),
       );
       s.user.zoom = radius / pose.radius;
-      const phi = MathUtils.clamp(pose.phi + s.user.phi, PHI_MIN, PHI_MAX);
+      // Plan view: zoom only; turning or tilting would skew the drawing.
+      if (dest.plan) s.user.theta = s.user.phi = 0;
+      const phi = dest.plan ? pose.phi : MathUtils.clamp(pose.phi + s.user.phi, PHI_MIN, PHI_MAX);
       s.user.phi = phi - pose.phi;
       pose.radius = radius;
       pose.phi = phi;
@@ -157,8 +161,8 @@ export function ExploreCameraRig() {
     }
 
     // Projection shift eases with the panel opening / closing.
-    const { exploreState, currentPlugin } = useAppStore.getState();
-    const [ox, oy] = exploreOffset(size.width, size.height, exploreState, currentPlugin);
+    const { exploreState, currentPlugin, planView } = useAppStore.getState();
+    const [ox, oy] = exploreOffset(size.width, size.height, exploreState, currentPlugin, planView);
     s.offX = MathUtils.damp(s.offX, ox, OFFSET_DAMPING, dt);
     s.offY = MathUtils.damp(s.offY, oy, OFFSET_DAMPING, dt);
     cam.setViewOffset(size.width, size.height, s.offX, s.offY, size.width, size.height);

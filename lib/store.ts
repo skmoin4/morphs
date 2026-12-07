@@ -42,6 +42,8 @@ interface AppState {
   built: Record<PluginId, boolean>;
   /** Plugin whose build is playing right now (after Run, or pressed by the tour). */
   running: PluginId | null;
+  /** Electrical and Smart Annotation show as a plan drawing (true) or in the 3D model. */
+  planView: boolean;
   tourActive: boolean;
   /** Full-screen layer that takes orbit drags and building clicks in explore mode. */
   exploreRegion: HTMLElement | null;
@@ -70,7 +72,7 @@ interface AppState {
 
 type ExplorePatch = Pick<
   AppState,
-  "exploreOpen" | "exploreState" | "currentPlugin" | "arrived" | "built" | "tourActive" | "running"
+  "exploreOpen" | "exploreState" | "currentPlugin" | "arrived" | "built" | "tourActive" | "running" | "planView"
 >;
 
 export const NOTHING_BUILT: Record<PluginId, boolean> = {
@@ -98,6 +100,7 @@ export const useAppStore = create<AppState>()((set) => ({
   arrived: false,
   built: NOTHING_BUILT,
   running: null,
+  planView: true,
   tourActive: false,
   exploreRegion: null,
   kiosk: false,

@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { explore, phases, pluginById, pluginsSection, type PluginId } from "@/lib/content";
+import { explore, phases, planView as planCopy, pluginById, pluginsSection, type PluginId } from "@/lib/content";
 import { CHAPTER_ORDER } from "@/lib/journey";
 import { hangerCount } from "@/lib/mep";
+import { isPlanPlugin } from "@/lib/plan";
 import { useAppStore } from "@/lib/store";
-import { goFloor, nextPlugin } from "./ExploreController";
+import { PanelSchedule } from "@/components/ui/PanelSchedule";
+import { goFloor, nextPlugin, setPlanView } from "./ExploreController";
 import { RunDialog } from "./RunDialog";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -102,7 +104,11 @@ export function SidePanel() {
         </ul>
       )}
 
+      {isPlanPlugin(shown) && <ViewToggle />}
+
       <RunDialog id={shown} />
+
+      {shown === "electrical" && <PanelSchedule className="mt-4" />}
 
       <p aria-live="polite" className="mt-4 min-h-[1.4em] font-mono text-[11px] text-white/75">
         {stat}
@@ -125,6 +131,45 @@ export function SidePanel() {
       </div>
       <p className="mt-4 hidden text-[11px] text-steel-300/70 md:landscape:block">{pluginsSection.sampleNote}</p>
     </section>
+  );
+}
+
+/** Plan drawing or 3D model, for the two plugins Revit users see in plan views. */
+function ViewToggle() {
+  const planView = useAppStore((s) => s.planView);
+  const options = [
+    {
+      value: true,
+      label: planCopy.toggle.plan,
+      icon: "M2.5 2.5h11v11h-11zM2.5 7h6.5M9 2.5v11M9 10h4.5",
+    },
+    {
+      value: false,
+      label: planCopy.toggle.model,
+      icon: "M8 1.5l5.5 3.2v6.6L8 14.5l-5.5-3.2V4.7zM8 8l5.5-3.3M8 8v6.5M8 8L2.5 4.7",
+    },
+  ];
+  return (
+    <div
+      role="group"
+      aria-label={planCopy.toggle.label}
+      className="mt-4 inline-flex gap-1 rounded-full border border-white/15 bg-ink-950/40 p-1"
+    >
+      {options.map((o) => (
+        <button
+          key={o.label}
+          type="button"
+          aria-pressed={planView === o.value}
+          onClick={() => void setPlanView(o.value)}
+          className="inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-steel-300 transition-colors duration-300 hover:text-white aria-pressed:bg-(--accent)/25 aria-pressed:text-white"
+        >
+          <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 stroke-current" fill="none" strokeWidth="1.5">
+            <path d={o.icon} />
+          </svg>
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

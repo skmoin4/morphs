@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { CAMERA, PLUGIN_CAMERA, type CameraPreset } from "@/lib/camera";
+import { CAMERA, MODEL_CAMERA, PLUGIN_CAMERA, type CameraPreset } from "@/lib/camera";
 import type { PluginId } from "@/lib/content";
 import {
   BUILD_DURATION,
@@ -16,6 +16,7 @@ import {
 import { gsap } from "@/lib/gsap";
 import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
 import { CHAPTER_ORDER } from "@/lib/journey";
+import { isPlanPlugin } from "@/lib/plan";
 import { stageFrame } from "@/lib/stage";
 import { NOTHING_BUILT, useAppStore } from "@/lib/store";
 
@@ -104,6 +105,7 @@ export function enterExplore(dest: "exterior" | "floor" | PluginId = "floor") {
       arrived: false,
       built: NOTHING_BUILT,
       running: null,
+      planView: true,
     });
     // Start from an empty ceiling: clear whatever the scroll story had built.
     for (const id of CHAPTER_ORDER) {
@@ -134,15 +136,34 @@ export async function goFloor() {
   if (id === nav) store().patchExplore({ arrived: true });
 }
 
+/** Camera for a plugin: electrical and annotation as a plan drawing, or in the 3D model. */
+function presetFor(plugin: PluginId): CameraPreset {
+  return isPlanPlugin(plugin) && !store().planView ? MODEL_CAMERA[plugin] : PLUGIN_CAMERA[plugin];
+}
+
 export async function focusPlugin(plugin: PluginId) {
   const id = ++nav;
   store().patchExplore({ exploreState: "system", currentPlugin: plugin, arrived: false });
   setLevel(1);
-  await flyTo(PLUGIN_CAMERA[plugin], FLY.system);
+  await flyTo(presetFor(plugin), FLY.system);
   if (id !== nav) return;
   store().patchExplore({ arrived: true });
   // A visitor presses Run in the plugin dialog (SidePanel); the auto tour presses it for them.
   if (store().tourActive) await runBuild(plugin);
+}
+
+/**
+ * Plan / 3D toggle (electrical, annotation): the camera rises to the drawing
+ * or comes down into the model. The build keeps playing either way.
+ */
+export async function setPlanView(planView: boolean) {
+  const { currentPlugin, exploreState } = store();
+  store().patchExplore({ planView });
+  if (exploreState !== "system" || !isPlanPlugin(currentPlugin)) return;
+  const id = ++nav;
+  store().patchExplore({ arrived: false });
+  await flyTo(presetFor(currentPlugin), FLY.system * 0.8);
+  if (id === nav) store().patchExplore({ arrived: true });
 }
 
 /** The plugin dialog's Run button: plays the current plugin's build (again). */
@@ -203,7 +224,8 @@ export async function exitExplore() {
 export async function startTour() {
   const run = ++tourRun;
   const live = () => run === tourRun;
-  store().patchExplore({ tourActive: true });
+  // The tour always shows the drawings.
+  store().patchExplore({ tourActive: true, planView: true });
   if (!store().exploreOpen) enterExplore("exterior");
   while (live()) {
     if (store().kiosk) {

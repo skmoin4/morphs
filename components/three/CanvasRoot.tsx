@@ -22,7 +22,7 @@ import {
   type Object3D,
   type WebGLRenderer,
 } from "three";
-import { CAMERA } from "@/lib/camera";
+import { CAMERA, CAMERA_FOV } from "@/lib/camera";
 import { Stage } from "./Stage";
 
 /**
@@ -361,7 +361,7 @@ export function CanvasRoot() {
           alpha: true,
           powerPreference: "high-performance",
         }}
-        camera={{ fov: 38, near: 0.1, far: 1500, position: [px, py, pz] }}
+        camera={{ fov: CAMERA_FOV, near: 0.1, far: 1500, position: [px, py, pz] }}
         onCreated={({ gl }) => {
           setWebgl("ok");
           // Shader error checks are synchronous GPU round trips on every program's first use.

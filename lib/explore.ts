@@ -4,6 +4,7 @@
  * Discrete state (open, exterior/floor/system, plugin, tour) is in the store.
  */
 import type { CameraPreset } from "./camera";
+import { isPlanPlugin, planFraming } from "./plan";
 import type { PluginId } from "./content";
 import type { ExploreState } from "./store";
 
@@ -33,7 +34,8 @@ export const BUILD_DURATION: Record<PluginId, number> = {
   sprinkler: 4.6,
   hangers: 3.4,
   electrical: 5,
-  annotation: 4.2,
+  // Before (tags dropped by hand) then after (each moved onto its rail).
+  annotation: 6.4,
 };
 /** Annotation needs elements to tag: missing systems are placed first at this share of their time. */
 export const PREBUILD_SHARE = 0.35;
@@ -51,10 +53,15 @@ export function exploreOffset(
   height: number,
   state: ExploreState,
   plugin: PluginId | null = null,
+  planView = true,
 ): [number, number] {
   const portrait = width / height < 1 || width < 768;
   if (state === "system") {
-    // Annotation's label rails stand tall: keep them clear of the HUD on portrait.
+    if (planView && isPlanPlugin(plugin)) {
+      const { offX, offY } = planFraming(width, height, "explore");
+      return [offX, offY];
+    }
+    // Annotation's 3D label rails stand tall: keep them clear of the HUD on portrait.
     const lift = plugin === "annotation" ? 0.14 : 0.24;
     return portrait ? [0, height * lift] : [Math.min(230, width * 0.15), 0];
   }

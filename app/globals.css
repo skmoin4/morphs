@@ -203,32 +203,275 @@ h4 {
 }
 
 /* ------------------------------------------------------------------
-   Smart Annotation tags in the 3D scene (components/three/mep/Annotation.tsx)
+   Plan view of Level 1 (components/three/plan): the SVG drawing mapped
+   onto the ceiling, and its HTML labels. SVG sizes are metres.
    ------------------------------------------------------------------ */
-.mep-tag-layer {
+.plan-layer {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
-.mep-tag-layer > div {
+.plan-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+  overflow: visible;
+}
+.plan-svg text {
+  font-family: var(--font-mono);
+  text-anchor: middle;
+}
+.pl-sheet {
+  fill: #050d14;
+  fill-opacity: 0.96;
+}
+.pl-minor {
+  fill: none;
+  stroke: rgba(27, 163, 224, 0.08);
+  stroke-width: 0.02;
+}
+.pl-minor-fill {
+  fill: url(#pl-minor);
+}
+.pl-frame {
+  fill: none;
+  stroke: rgba(111, 227, 255, 0.3);
+  stroke-width: 0.05;
+}
+.pl-tiles {
+  fill: url(#pl-tiles);
+}
+.pl-tile {
+  fill: none;
+  stroke: rgba(159, 179, 193, 0.13);
+  stroke-width: 0.015;
+}
+.pl-axis {
+  stroke: rgba(159, 179, 193, 0.32);
+  stroke-width: 0.025;
+  stroke-dasharray: 0.7 0.18 0.1 0.18;
+}
+.pl-bubble {
+  fill: #050d14;
+  stroke: rgba(159, 179, 193, 0.7);
+  stroke-width: 0.04;
+}
+.pl-bubble-t {
+  fill: var(--steel-300);
+  font-size: 0.4px;
+}
+.pl-cw {
+  fill: none;
+  stroke: #cfe0ea;
+  stroke-width: 0.05;
+}
+.pl-mull {
+  stroke: #cfe0ea;
+  stroke-width: 0.06;
+}
+.pl-wall {
+  stroke: #e8f1f6;
+  stroke-width: 0.12;
+  stroke-linecap: square;
+}
+.pl-door {
+  stroke: rgba(232, 241, 246, 0.75);
+  stroke-width: 0.04;
+}
+.pl-swing {
+  fill: none;
+  stroke: rgba(232, 241, 246, 0.45);
+  stroke-width: 0.025;
+  stroke-dasharray: 0.12 0.08;
+}
+.pl-fine {
+  stroke: rgba(207, 224, 234, 0.45);
+  stroke-width: 0.025;
+}
+.pl-fine-box {
+  fill: none;
+  stroke: rgba(207, 224, 234, 0.45);
+  stroke-width: 0.03;
+}
+.pl-col {
+  fill: var(--steel-300);
+}
+.pl-room {
+  fill: rgba(159, 179, 193, 0.8);
+  font-size: 0.3px;
+  letter-spacing: 0.06px;
+}
+.pl-room-s {
+  font-size: 0.24px;
+}
+.pl-north circle {
+  fill: none;
+  stroke: var(--steel-300);
+  stroke-width: 0.04;
+}
+.pl-north path {
+  fill: var(--steel-300);
+}
+.pl-north text {
+  fill: var(--steel-300);
+  font-size: 0.32px;
+}
+.pl-note {
+  fill: rgba(159, 179, 193, 0.6);
+  font-size: 0.3px;
+  text-anchor: end !important;
+}
+.pl-title {
+  fill: var(--white);
+  font-size: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.04px;
+  text-anchor: start !important;
+}
+.pl-qc {
+  fill: var(--cyan-300);
+  font-size: 0.36px;
+  text-anchor: end !important;
+}
+.pl-duct {
+  fill: rgba(27, 163, 224, 0.14);
+  stroke: var(--morph-400);
+  stroke-width: 0.05;
+}
+.pl-duct-cl {
+  stroke: rgba(27, 163, 224, 0.6);
+  stroke-width: 0.025;
+  stroke-dasharray: 0.5 0.15 0.1 0.15;
+}
+.pl-diff {
+  fill: rgba(27, 163, 224, 0.2);
+  stroke: var(--cyan-300);
+  stroke-width: 0.04;
+}
+.pl-diff-x {
+  stroke: var(--cyan-300);
+  stroke-width: 0.025;
+}
+.pl-sp-main {
+  stroke: var(--red-500);
+  stroke-width: 0.11;
+}
+.pl-sp-branch {
+  stroke: var(--red-500);
+  stroke-width: 0.05;
+}
+.pl-head {
+  fill: #050d14;
+  stroke: #ff7a7a;
+  stroke-width: 0.045;
+}
+.pl-tray {
+  fill: none;
+  stroke: var(--amber-400);
+  stroke-width: 0.05;
+}
+.pl-tray-cl {
+  fill: none;
+  stroke: rgba(255, 181, 71, 0.45);
+  stroke-width: 0.02;
+}
+.pl-fix {
+  fill: #0b1720;
+  stroke: #ffd9a0;
+  stroke-width: 0.04;
+}
+.pl-lens {
+  fill: #ffc266;
+}
+.pl-fix-x {
+  stroke: rgba(255, 217, 160, 0.5);
+  stroke-width: 0.02;
+}
+.pl-wire {
+  fill: none;
+  stroke-width: 0.075;
+  stroke-linecap: round;
+}
+.pl-tick {
+  stroke-width: 0.04;
+}
+.pl-phase-t {
+  fill: #050d14;
+  font-size: 0.34px;
+  font-weight: 700;
+}
+.pl-pen {
+  fill: var(--white);
+}
+.pl-db {
+  fill: var(--amber-400);
+  stroke: var(--white);
+  stroke-width: 0.03;
+}
+.pl-db-t {
+  fill: var(--amber-400);
+  font-size: 0.3px;
+}
+.pl-dev {
+  fill: none;
+  stroke: #ffd9a0;
+  stroke-width: 0.035;
+}
+.pl-dev-t {
+  fill: #ffd9a0;
+  font-size: 0.26px;
+}
+.pl-legend-box {
+  fill: rgba(12, 28, 38, 0.7);
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 0.03;
+}
+.pl-legend-t {
+  fill: rgba(232, 241, 246, 0.85);
+  font-size: 0.34px;
+  text-anchor: start !important;
+}
+.pl-rail {
+  stroke: rgba(111, 227, 255, 0.25);
+  stroke-width: 0.025;
+  stroke-dasharray: 0.25 0.2;
+}
+.pl-leader {
+  fill: none;
+  stroke: var(--cyan-300);
+  stroke-width: 0.04;
+}
+.pl-tagdot {
+  fill: var(--cyan-300);
+}
+
+.plan-labels {
+  position: absolute;
+  inset: 0;
+}
+.plan-labels > div {
   position: absolute;
   top: 0;
   left: 0;
   will-change: transform;
 }
-.mep-tag {
+.plan-tag {
+  --shift: 8px;
   position: relative;
-  transform: translate(-50%, calc(-100% - 6px - var(--lift, 0px))) translateY(8px);
   opacity: 0;
   transition:
     opacity 0.35s var(--ease-expo-out),
-    transform 0.5s var(--ease-expo-out);
+    transform 0.5s var(--ease-expo-out),
+    border-color 0.5s ease,
+    background-color 0.5s ease;
   padding: 4px 9px 5px;
   border: 1px solid rgba(111, 227, 255, 0.22);
   border-left: 2px solid var(--cyan-300);
   border-radius: 4px;
-  background: rgba(7, 18, 25, 0.9);
+  background: rgba(7, 18, 25, 0.92);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -236,35 +479,104 @@ h4 {
   white-space: nowrap;
   color: var(--white);
 }
-.mep-tag[data-on="true"] {
-  opacity: 1;
-  transform: translate(-50%, calc(-100% - 6px - var(--lift, 0px)));
-}
-/* Narrow screens: alternate labels step up, joined to their leader by a short stem. */
-@media (max-width: 767px) {
-  .mep-tag {
-    font-size: 10px;
-    padding: 3px 7px 4px;
-  }
-  .mep-tag-layer > [data-lift] {
-    --lift: 38px;
-  }
-  .mep-tag-layer > [data-lift] .mep-tag::after {
-    content: "";
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    width: 1px;
-    height: calc(var(--lift) + 6px);
-    background: rgba(111, 227, 255, 0.6);
-  }
-}
-.mep-tag b {
+.plan-tag b {
   display: block;
   font-weight: 600;
 }
-.mep-tag span {
+.plan-tag span {
   color: var(--cyan-300);
+}
+.plan-tag[data-on="true"] {
+  opacity: 1;
+  --shift: 0px;
+}
+/* North rail: label above its leader end; south rail: below; circuits: to the right. */
+[data-side="north"] > .plan-tag {
+  transform: translate(-50%, calc(-100% - var(--lift, 0px) - var(--shift)));
+}
+[data-side="south"] > .plan-tag {
+  transform: translate(-50%, calc(var(--lift, 0px) + var(--shift)));
+}
+/* Smart Annotation "before": tags dropped by hand, centred on where they landed. */
+[data-side="messy"] > .plan-tag {
+  transform: translate(-50%, calc(-50% + var(--shift)));
+}
+.plan-tag[data-state="messy"] {
+  border-color: rgba(255, 107, 107, 0.35);
+  border-left-color: #ff6b6b;
+  background: rgba(30, 12, 14, 0.88);
+}
+.plan-tag[data-state="messy"] span {
+  color: #ffb0b0;
+}
+.pl-leader[data-state="messy"] {
+  stroke: #ff7a7a;
+}
+.pl-qc-before {
+  fill: #ff7a7a;
+}
+[data-side="circuit"] > .plan-tag {
+  transform: translate(var(--shift), -50%);
+  padding: 2px 7px 3px;
+  font-size: 10px;
+  border-color: rgba(255, 181, 71, 0.25);
+}
+.plan-tag[data-phase="R"] {
+  border-left-color: #e5484d;
+}
+.plan-tag[data-phase="Y"] {
+  border-left-color: #f29a1b;
+}
+.plan-tag[data-phase="B"] {
+  border-left-color: #2f7de1;
+}
+.plan-tag[data-phase] span {
+  color: #ffd9a0;
+}
+/* Narrow screens: alternate labels step out from the rail, joined by a short stem. */
+@media (max-width: 767px) {
+  .plan-tag {
+    font-size: 9px;
+    padding: 2px 5px 3px;
+  }
+  [data-side="circuit"] > .plan-tag {
+    font-size: 9px;
+    padding: 1px 5px 2px;
+  }
+  /* One line per tag: the detail (elevation) is read on larger screens. */
+  .plan-tag span {
+    display: none;
+  }
+  .plan-labels > [data-lift] {
+    --lift: 24px;
+  }
+  .plan-labels > [data-lift] > .plan-tag::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    width: 1px;
+    height: var(--lift);
+    background: rgba(111, 227, 255, 0.6);
+  }
+  [data-side="north"][data-lift] > .plan-tag::after {
+    top: 100%;
+  }
+  [data-side="south"][data-lift] > .plan-tag::after {
+    bottom: 100%;
+  }
+  .pl-title,
+  .pl-qc,
+  .pl-note {
+    display: none;
+  }
+}
+
+/* Electrical panel schedule (components/ui/PanelSchedule.tsx): rows light up as circuits are numbered. */
+.panel-schedule-row {
+  transition: opacity 0.4s ease;
+}
+.panel-schedule-row[data-on="false"] {
+  opacity: 0.35;
 }
 
 /* SplitText line masks: room for descenders (g, y, p) so they are not clipped. */

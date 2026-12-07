@@ -6,6 +6,7 @@ import { Fog, MathUtils, Spherical, Vector3, type PerspectiveCamera } from "thre
 import { CAMERA, distanceFactor } from "@/lib/camera";
 import { useReducedMotion } from "@/lib/hooks";
 import { clamp01, KEYFRAMES } from "@/lib/journey";
+import { planFraming } from "@/lib/plan";
 import { applyPose, easeInOutCubic, lerpPose, makePose, poseFromPreset, type Pose } from "@/lib/pose";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
@@ -27,20 +28,43 @@ const DRIFT = { azimuth: 0.1, dolly: 0.05 };
 /** KEYFRAMES index of the first plugin preset (after the axonometric and Level 1). */
 const FIRST_CHAPTER_KEY = 2;
 
+/** Journey position of the first plan view keyframe (KEYFRAMES index + 2), or Infinity. */
+const PLAN_KEY = KEYFRAMES.findIndex((k) => k.plan);
+const J_PLAN = PLAN_KEY < 0 ? Infinity : PLAN_KEY + 2;
+
 function withDrift(pose: Pose, key: number): Pose {
   const chapter = key - FIRST_CHAPTER_KEY;
   if (chapter < 0) return pose;
   const d = stageFrame.chapterDrift[chapter] ?? 0;
-  pose.theta += DRIFT.azimuth * d;
+  // The plan view only pushes in: turning it would skew the drawing.
+  if (!KEYFRAMES[key].plan) pose.theta += DRIFT.azimuth * d;
   pose.radius *= 1 - DRIFT.dolly * d;
   return pose;
+}
+
+/** Pose of keyframe `key`; plan views take the distance that fits the drawing on screen. */
+function keyPose(key: number, width: number, height: number, out: Pose): Pose {
+  const preset = KEYFRAMES[key];
+  poseFromPreset(preset, width / height, out);
+  if (preset.plan) out.radius = planFraming(width, height, "scroll").radius;
+  return withDrift(out, key);
 }
 
 /**
  * Screen-space framing: shift the projection (not the camera) so the subject
  * sits right of the copy / panel on landscape screens and above it on portrait.
  */
-function framingOffset(width: number, height: number, inside: number): [number, number] {
+function framingOffset(width: number, height: number, journey: number): [number, number] {
+  const inside = clamp01(journey - 1);
+  const [x, y] = baseOffset(width, height, inside);
+  // Into the plan view: centre the drawing in the free area next to the copy.
+  const plan = easeInOutCubic(clamp01(journey - (J_PLAN - 1)));
+  if (plan <= 0) return [x, y];
+  const p = planFraming(width, height, "scroll");
+  return [MathUtils.lerp(x, p.offX, plan), MathUtils.lerp(y, p.offY, plan)];
+}
+
+function baseOffset(width: number, height: number, inside: number): [number, number] {
   const aspect = width / height;
   // Phones: subject in the top third; a little lower inside the building so
   // tall content (annotation rails) clears the nav.
@@ -84,12 +108,12 @@ export function CameraRig() {
     out: makePose(),
   });
 
-  const applyFraming = useRef((width: number, height: number, inside: number) => {
-    const [x, y] = framingOffset(width, height, inside);
+  const applyFraming = useRef((width: number, height: number, journey: number) => {
+    const [x, y] = framingOffset(width, height, journey);
     const view = camera.view;
     if (
       view?.enabled &&
-      view.offsetX === x &&
+      Math.abs(view.offsetX - x) < 0.5 &&
       Math.abs(view.offsetY - y) < 0.5 &&
       view.fullWidth === width &&
       view.fullHeight === height
@@ -101,7 +125,7 @@ export function CameraRig() {
 
   useLayoutEffect(() => {
     if (stageFrame.cameraMode === "scroll") {
-      applyFraming.current(size.width, size.height, clamp01(stageFrame.journey - 1));
+      applyFraming.current(size.width, size.height, stageFrame.journey);
     }
     return () => {
       camera.clearViewOffset();
@@ -145,14 +169,15 @@ export function CameraRig() {
     } else {
       const i = Math.min(Math.floor(j), KEYFRAMES.length);
       const f = easeInOutCubic(clamp01(j - i));
-      const a = i === 1 ? heroPose(1, s.a) : withDrift(poseFromPreset(KEYFRAMES[i - 2], aspect, s.a), i - 2);
-      const next = Math.min(i - 1, KEYFRAMES.length - 1);
-      const b = withDrift(poseFromPreset(KEYFRAMES[next], aspect, s.b), next);
+      const { width, height } = viewport;
+      const a = i === 1 ? heroPose(1, s.a) : keyPose(i - 2, width, height, s.a);
+      const b = keyPose(Math.min(i - 1, KEYFRAMES.length - 1), width, height, s.b);
       pose = lerpPose(a, b, f, s.out);
     }
 
     // Parallax is strongest in the hero and stays subtle inside the building.
-    const sway = 1 - 0.7 * clamp01(j - 1);
+    // and nearly stops in the plan view, where turning would skew the drawing.
+    const sway = (1 - 0.7 * clamp01(j - 1)) * (1 - 0.85 * clamp01(j - (J_PLAN - 1)));
     const radius = pose.radius;
     const phi = pose.phi + s.py * PARALLAX.polar * sway;
     const theta = pose.theta + s.px * PARALLAX.azimuth * sway;
@@ -162,7 +187,7 @@ export function CameraRig() {
       scene.fog.near = radius * 0.9;
       scene.fog.far = radius * 3;
     }
-    applyFraming.current(viewport.width, viewport.height, clamp01(j - 1));
+    applyFraming.current(viewport.width, viewport.height, j);
     applyPose(cam, radius, phi, theta, pose.target);
     stageFrame.lookAt.x = pose.target.x;
     stageFrame.lookAt.y = pose.target.y;

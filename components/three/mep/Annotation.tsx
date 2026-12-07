@@ -14,6 +14,7 @@ import {
 } from "three";
 import { annotationTags } from "@/lib/content";
 import { stageFrame } from "@/lib/stage";
+import { useAppStore } from "@/lib/store";
 import { TAG_LAYOUT, TAG_RAILS } from "@/lib/mep";
 import { TAG_LEADER as LEADER, tagStart } from "@/lib/mepSchedule";
 import { MEP_MATERIALS as M } from "./materials";
@@ -62,9 +63,12 @@ const LIFTED = new Set(
 );
 
 /**
- * Smart Annotation: one tag at a time, a cyan dot lands on the element, its
- * leader draws up to the label rail and the label pops in. Labels are real
- * HTML (crisp text, JetBrains Mono) on two clean rails, so leaders never cross.
+ * Smart Annotation in the 3D model (explore's "3D" toggle, and Level 1 once
+ * tagged): one tag at a time, a cyan dot lands on the element, its leader
+ * draws up to the label rail and the label pops in. Labels are real HTML
+ * (crisp text, JetBrains Mono) on two clean rails, so leaders never cross.
+ * Same progress as the plan view (components/three/plan), which takes over
+ * whenever the drawing shows (stageFrame.plan.sheet).
  *
  * Labels live in one plain DOM layer over the canvas, projected each frame
  * while annotation is visible (no React root per label, unlike drei <Html>).
@@ -82,26 +86,37 @@ export function Annotation({ progress }: MepBuildProps) {
     const host = gl.domElement.parentElement;
     if (!host) return;
     const layer = document.createElement("div");
-    layer.className = "mep-tag-layer";
+    layer.className = "plan-layer";
     layer.setAttribute("aria-hidden", "true");
+    const rail = document.createElement("div");
+    rail.className = "plan-labels";
+    layer.append(rail);
     labels.current = TAGS.map(({ title, detail }, i) => {
       const wrap = document.createElement("div");
+      // Label above its point (globals.css .plan-tag); alternate ones step up on phones.
+      wrap.dataset.side = "north";
       if (LIFTED.has(i)) wrap.dataset.lift = "";
       const tag = document.createElement("div");
       const b = document.createElement("b");
       const span = document.createElement("span");
-      tag.className = "mep-tag";
+      tag.className = "plan-tag";
       tag.dataset.on = "false";
       b.textContent = title;
       span.textContent = detail;
       tag.append(b, span);
       wrap.append(tag);
-      layer.append(wrap);
+      rail.append(wrap);
       return { wrap, tag };
     });
     host.append(layer);
     layerRef.current = layer;
+    const hide = () => {
+      layer.hidden = !useAppStore.getState().stageVisible;
+    };
+    hide();
+    const unsubscribe = useAppStore.subscribe(hide);
     return () => {
+      unsubscribe();
       layer.remove();
       layerRef.current = null;
       labels.current = [];
@@ -114,16 +129,18 @@ export function Annotation({ progress }: MepBuildProps) {
     const g = group.current;
     if (!g) return;
 
-    // HTML labels are not occluded by the model: show them only while the floors above are lifted away.
+    // HTML labels are not occluded by the model: show them only while the floors above are lifted
+    // away, and not while the plan drawing is up (it has its own tags).
     const layer = layerRef.current;
+    const inModel = 1 - stageFrame.plan.sheet;
     if (layer) {
-      const shown = MathUtils.smoothstep(stageFrame.lift, 0.55, 0.9);
+      const shown = MathUtils.smoothstep(stageFrame.lift, 0.55, 0.9) * inModel;
       const value = shown >= 1 ? "" : shown.toFixed(3);
       if (layer.style.opacity !== value) layer.style.opacity = value;
     }
 
     // Labels follow the camera every frame while any are showing.
-    if (p > 0 && stageFrame.lift > 0.55) {
+    if (p > 0 && stageFrame.lift > 0.55 && inModel > 0.001) {
       labels.current.forEach(({ wrap }, i) => {
         const v = s.v.copy(TAGS[i].label).applyMatrix4(g.matrixWorld).project(camera);
         const behind = v.z > 1;

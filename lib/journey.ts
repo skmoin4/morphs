@@ -80,11 +80,17 @@ function widen(preset: CameraPreset, k: number): CameraPreset {
   return { ...preset, position: [tx + (px - tx) * k, ty + (py - ty) * k, tz + (pz - tz) * k] };
 }
 // Hangers are thin rods: their camera stays closest so each one reads as it lands.
-const SCROLL_WIDEN: Record<PluginId, number> = { sprinkler: 1.35, hangers: 0.98, electrical: 1.3, annotation: 1.45 };
+// Plan views (electrical, annotation) are fitted to the screen by the rig instead.
+const SCROLL_WIDEN: Partial<Record<PluginId, number>> = { sprinkler: 1.35, hangers: 0.98 };
+
+function chapterPreset(id: PluginId): CameraPreset {
+  const preset: CameraPreset = PLUGIN_CAMERA[id];
+  return preset.plan ? preset : widen(preset, SCROLL_WIDEN[id] ?? 1.3);
+}
 
 /** Fixed keyframes from j = 2 on (j < 2 starts from the live hero orbit). */
 export const KEYFRAMES: readonly CameraPreset[] = [
   AXO_PRESET,
   widen(CAMERA.floor, 1.3),
-  ...CHAPTER_ORDER.map((id) => widen(PLUGIN_CAMERA[id], SCROLL_WIDEN[id])),
+  ...CHAPTER_ORDER.map(chapterPreset),
 ];

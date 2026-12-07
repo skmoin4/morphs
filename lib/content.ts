@@ -210,7 +210,7 @@ export const plugins: Plugin[] = [
       "BOD and BOP elevation callouts",
       "Quality-check report and AI chat copilot",
     ],
-    demoStat: "In this demo: 7 sample tags",
+    demoStat: "In this demo: 8 tags on the Level 1 plan",
     counterLabel: "Tags placed",
     demoVideo: null, // TODO(client): demo video
   },
@@ -230,8 +230,8 @@ export const phases = [
 ] as const;
 
 /**
- * Sample Smart Annotation tags shown in the 3D demo (order matches TAG_LAYOUT
- * in lib/mep.ts). They describe the demo model, not a client project.
+ * Sample Smart Annotation tags placed on the plan view (order matches
+ * PLAN_TAGS in lib/plan.ts). They describe the demo model, not a client project.
  */
 export const annotationTags = [
   { title: "SA duct 1000×450", detail: "BOD +3225" },
@@ -241,7 +241,61 @@ export const annotationTags = [
   { title: "SP branch Ø25", detail: "BOP +3715" },
   { title: "CT 450×100", detail: "BOCT +3350" },
   { title: "L-05", detail: "Circuit Y" },
+  { title: "SPK K80", detail: "Upright head" },
 ] as const;
+
+/**
+ * Plan view drawing of Level 1 (electrical and Smart Annotation). The room
+ * layout is a sample building, not a client project.
+ */
+export const planView = {
+  titles: {
+    electrical: "Level 1 · Lighting layout",
+    annotation: "Level 1 · MEP ceiling plan",
+  },
+  sheetNote: "Demo model · MorphLab",
+  rooms: {
+    stair: "STAIR",
+    lift: "LIFT",
+    elec: "ELEC",
+    meeting1: "MEETING 01",
+    meeting2: "MEETING 02",
+    pantry: "PANTRY",
+    office: "OPEN OFFICE",
+  },
+  panel: "DB-L1",
+  /** Circuit tag at each home run, e.g. "DB-L1/2" + "Y phase". */
+  circuit: (n: number) => `DB-L1/${n}`,
+  phase: (p: string) => `${p} phase`,
+  legend: {
+    fixture: "LED panel 600×1200",
+    switch: "Switch",
+    socket: "Socket",
+    homeRun: "Home run to DB-L1",
+    phases: "Phases R · Y · B",
+  },
+  /** Before Smart Annotation runs: the tags as placed by hand. */
+  before: "Before: manual tags, overlaps and crossing leaders",
+  /** Shown when Smart Annotation has placed every tag. */
+  qc: (n: number) => `After: ${n} tags on clean rails, 0 overlaps`,
+  /** Explore toggle between the drawing and the 3D model (electrical, annotation). */
+  toggle: { label: "View", plan: "Plan", model: "3D" },
+} as const;
+
+/**
+ * Electrical: DB-L1 panel schedule, filled in live while Smart Loop wires the
+ * circuits (scroll chapter and explore panel).
+ */
+export const panelSchedule = {
+  title: "DB-L1 panel schedule",
+  caption: "Panel schedule for DB-L1. Rows fill in as each lighting circuit is wired.",
+  cols: { circuit: "Circuit", phase: "Ph", fixtures: "Fixtures", load: "Load" },
+  balance: "Phase load",
+  pending: "–",
+  watts: (w: number) => `${w} W`,
+  /** Sample LED panel wattage of the demo model. TODO(client): real fixture data, if they want it shown. */
+  fixtureWatts: 36,
+} as const;
 
 /* ------------------------------------------------------------------ */
 /* Scroll story / explore mode                                        */

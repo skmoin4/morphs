@@ -11,6 +11,7 @@ import { placedAt, type BuiltSystems } from "@/lib/mepSchedule";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/Button";
+import { PanelSchedule } from "@/components/ui/PanelSchedule";
 import { enterExplore } from "@/components/three/explore/ExploreController";
 import { fadeScrimOnExit } from "./scrimExit";
 
@@ -183,7 +184,12 @@ export function PluginChapter({ id, index }: { id: PluginId; index: number }) {
           </h3>
           <p className="mt-3 text-sm leading-relaxed text-steel-300 sm:text-base">{plugin.summary}</p>
 
-          <ul className="mt-4 grid gap-1.5 text-sm text-white/90 [@media(max-height:700px)]:hidden">
+          {/* Electrical gives its bullets' room to the live panel schedule on shorter screens. */}
+          <ul
+            className={`mt-4 grid gap-1.5 text-sm text-white/90 [@media(max-height:700px)]:hidden ${
+              id === "electrical" ? "[@media(max-height:960px)]:sm:hidden" : ""
+            }`}
+          >
             {plugin.bullets.map((b) => (
               <li key={b} className="flex gap-2.5">
                 <span aria-hidden className="mt-[0.55em] h-px w-3 shrink-0 bg-(--accent)" />
@@ -191,6 +197,9 @@ export function PluginChapter({ id, index }: { id: PluginId; index: number }) {
               </li>
             ))}
           </ul>
+
+          {/* Live DB-L1 schedule beside the drawing; only where the panel has the height for it. */}
+          {id === "electrical" && <PanelSchedule className="mt-4 max-sm:hidden [@media(max-height:820px)]:hidden" />}
 
           <div className="mt-5">
             <div className="flex items-center justify-between gap-4">
