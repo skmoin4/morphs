@@ -19,7 +19,11 @@ export function canvasTexture(
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d");
+  // A CPU canvas, not Chrome's GPU-accelerated one: three uploads it once as a
+  // texture, and reading back a GPU canvas makes the main thread wait for the
+  // GPU process, which at start-up is busy compiling the stage's shaders
+  // (~350 ms frozen). Same pixels either way.
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("2D canvas unavailable");
   draw(ctx);
   const texture = new CanvasTexture(canvas);

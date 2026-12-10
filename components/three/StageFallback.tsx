@@ -14,7 +14,8 @@ type Scene = keyof typeof stills;
  * Images are lazy, so only the ones on screen ever load.
  */
 export function StageFallback() {
-  const unsupported = useAppStore((s) => s.webgl === "unsupported");
+  // The hospital page shows its own message and lists instead of these renders.
+  const unsupported = useAppStore((s) => s.webgl === "unsupported" && s.scene === "office");
   const visible = useAppStore((s) => s.stageVisible);
   const [scene, setScene] = useState<Scene>("exterior");
 

@@ -31,11 +31,19 @@ export const exploreDom = {
 export const FLY = { exterior: 1.8, floor: 1.7, system: 1.5 } as const;
 export const LEVEL_FADE = 1.3;
 export const BUILD_DURATION: Record<PluginId, number> = {
+  smartdesign: 6,
   sprinkler: 4.6,
   hangers: 3.4,
   electrical: 5,
   // Before (tags dropped by hand) then after (each moved onto its rail).
   annotation: 6.4,
+  isometric: 6,
+  productivity: 6.5,
+};
+/** Systems a plugin needs on Level 1 before it can run (placed first, quickly, in explore). */
+export const PREREQS: Partial<Record<PluginId, readonly PluginId[]>> = {
+  annotation: ["sprinkler", "electrical", "hangers"],
+  isometric: ["sprinkler"],
 };
 /** Annotation needs elements to tag: missing systems are placed first at this share of their time. */
 export const PREBUILD_SHARE = 0.35;

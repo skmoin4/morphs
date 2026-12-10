@@ -35,6 +35,9 @@ export function createFloorMaterials(seed: number, fadeable = false) {
       opacity: 0.17,
       depthWrite: false,
       side: DoubleSide,
+      // One pass for both faces: three otherwise draws transparent DoubleSide in two passes,
+      // flipping `side` and re-resolving the shader program every frame. A flat pane looks the same.
+      forceSinglePass: true,
       envMapIntensity: 1.1,
       clearcoat: 0.7,
       clearcoatRoughness: 0.05,
@@ -124,7 +127,7 @@ export function Floor({ index, interiorHeight, seed, fadeable = false, ref, chil
       </mesh>
 
       {/* Lit interior volume (emissive window bays) */}
-      <mesh position={[0, 0.32 + interiorHeight / 2, 0]} material={mats.interior}>
+      <mesh name="interior" position={[0, 0.32 + interiorHeight / 2, 0]} material={mats.interior}>
         <boxGeometry args={[FW - 1.4, interiorHeight, FD - 1.4]} />
       </mesh>
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import { MathUtils, Vector3, type Object3D, type PerspectiveCamera } from "three";
 import { annotationTags, planView } from "@/lib/content";
 import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
@@ -24,6 +24,7 @@ import { isPlanPlugin, PLAN_CIRCUITS, PLAN_RAILS, PLAN_TAGS, PLAN_Y, SHEET } fro
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
 import { backOut, easeInOut, easeOut, seg, visibleScale } from "../mep/progress";
+import { dash, quadMatrix, setAttr, setOpacity, useDeferredDom, type DeferredDom } from "../fx/domQuad";
 import { planSvgMarkup, PLAN_PX, SHEET_H, SHEET_W } from "./planSvg";
 
 /**
@@ -164,38 +165,21 @@ function buildDom(host: HTMLElement): Dom {
   };
 }
 
-/** Write an attribute / style only when it changes (the DOM is touched every frame). */
-const setAttr = (el: Element, name: string, value: string) => {
-  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
-};
-const setOpacity = (el: HTMLElement | SVGElement, v: number) => {
-  const value = v >= 0.999 ? "" : v <= 0.001 ? "0" : v.toFixed(3);
-  if (el.style.opacity !== value) el.style.opacity = value;
-};
-const dash = (el: SVGPathElement, t: number) => setAttr(el, "stroke-dashoffset", (1 - t).toFixed(4));
-
-/**
- * Homography taking the SVG box (w × h px) onto four screen points, as a CSS
- * matrix3d (square-to-quad, Heckbert). Corners: top-left, top-right,
- * bottom-right, bottom-left.
- */
-function quadMatrix(w: number, h: number, q: number[]): string {
-  const [x0, y0, x1, y1, x2, y2, x3, y3] = q;
-  const dx1 = x1 - x2;
-  const dx2 = x3 - x2;
-  const dx3 = x0 - x1 + x2 - x3;
-  const dy1 = y1 - y2;
-  const dy2 = y3 - y2;
-  const dy3 = y0 - y1 + y2 - y3;
-  const den = dx1 * dy2 - dx2 * dy1;
-  const g = den === 0 ? 0 : (dx3 * dy2 - dx2 * dy3) / den;
-  const k = den === 0 ? 0 : (dx1 * dy3 - dx3 * dy1) / den;
-  const a = x1 - x0 + g * x1;
-  const b = x3 - x0 + k * x3;
-  const d = y1 - y0 + g * y1;
-  const e = y3 - y0 + k * y3;
-  const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1];
-  return `matrix3d(${m.map((v) => v.toPrecision(8)).join(",")})`;
+/** The plan's DOM, shown only while the stage is (useDeferredDom builds it after start-up). */
+function createPlanDom(host: HTMLElement): DeferredDom<Dom> {
+  const d = buildDom(host);
+  const hide = () => {
+    d.layer.hidden = !useAppStore.getState().stageVisible;
+  };
+  hide();
+  const unsubscribe = useAppStore.subscribe(hide);
+  return {
+    value: d,
+    dispose: () => {
+      unsubscribe();
+      d.layer.remove();
+    },
+  };
 }
 
 const CORNERS: readonly [number, number][] = [
@@ -216,8 +200,6 @@ const CORNERS: readonly [number, number][] = [
  * the same progress as the 3D (stageFrame.mep), so counters stay in step.
  */
 export function PlanView() {
-  const gl = useThree((s) => s.gl);
-  const dom = useRef<Dom | null>(null);
   const state = useRef({
     e: 0,
     a: 0,
@@ -228,27 +210,11 @@ export function PlanView() {
     quad: [0, 0, 0, 0, 0, 0, 0, 0],
   });
 
-  useEffect(() => {
-    const host = gl.domElement.parentElement;
-    if (!host) return;
-    const d = buildDom(host);
-    dom.current = d;
-    const hide = () => {
-      d.layer.hidden = !useAppStore.getState().stageVisible;
-    };
-    hide();
-    const unsubscribe = useAppStore.subscribe(hide);
-    return () => {
-      unsubscribe();
-      d.layer.remove();
-      dom.current = null;
-    };
-  }, [gl]);
+  const getDom = useDeferredDom(createPlanDom);
 
   useFrame(({ camera, size }, rawDelta) => {
-    const d = dom.current;
     const anchor = planAnchor.current;
-    if (!d || !anchor) return;
+    if (!anchor) return;
     const s = state.current;
     const dt = Math.min(rawDelta, 0.1);
     const cam = camera as PerspectiveCamera;
@@ -282,6 +248,8 @@ export function PlanView() {
     stageFrame.plan.annotation = a;
 
     const shown = sheet > 0.002;
+    const d = getDom(shown);
+    if (!d) return;
     if (d.layer.style.visibility !== (shown ? "" : "hidden")) d.layer.style.visibility = shown ? "" : "hidden";
     if (!shown) return;
 

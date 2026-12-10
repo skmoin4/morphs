@@ -28,9 +28,12 @@ const DRIFT = { azimuth: 0.1, dolly: 0.05 };
 /** KEYFRAMES index of the first plugin preset (after the axonometric and Level 1). */
 const FIRST_CHAPTER_KEY = 2;
 
-/** Journey position of the first plan view keyframe (KEYFRAMES index + 2), or Infinity. */
+/** Journey positions of the first and last plan view keyframes (KEYFRAMES index + 2), or Infinity. */
 const PLAN_KEY = KEYFRAMES.findIndex((k) => k.plan);
 const J_PLAN = PLAN_KEY < 0 ? Infinity : PLAN_KEY + 2;
+const J_PLAN_END = PLAN_KEY < 0 ? Infinity : KEYFRAMES.findLastIndex((k) => k.plan) + 2;
+/** 0..1: how far the journey is into the plan view stretch (in from the keyframe before, out after the last). */
+const planWeight = (j: number) => clamp01(j - (J_PLAN - 1)) * (1 - clamp01(j - J_PLAN_END));
 
 function withDrift(pose: Pose, key: number): Pose {
   const chapter = key - FIRST_CHAPTER_KEY;
@@ -58,7 +61,7 @@ function framingOffset(width: number, height: number, journey: number): [number,
   const inside = clamp01(journey - 1);
   const [x, y] = baseOffset(width, height, inside);
   // Into the plan view: centre the drawing in the free area next to the copy.
-  const plan = easeInOutCubic(clamp01(journey - (J_PLAN - 1)));
+  const plan = easeInOutCubic(planWeight(journey));
   if (plan <= 0) return [x, y];
   const p = planFraming(width, height, "scroll");
   return [MathUtils.lerp(x, p.offX, plan), MathUtils.lerp(y, p.offY, plan)];
@@ -82,7 +85,7 @@ function heroDistance(aspect: number): number {
 /**
  * The scroll camera for the whole journey (lib/journey.ts):
  *   j 0→1   hero: slow auto-orbit, pointer parallax, gentle push-in
- *   j 1→7   keyframes: exploded axonometric, Level 1, then each plugin preset
+ *   j 1→10  keyframes: exploded axonometric, Level 1, then each plugin preset
  *           (reached while its chapter scrolls in, drifting while it builds)
  * Between keyframes it orbits around a moving target (spherical lerp), so moves
  * arc instead of cutting through the building.
@@ -177,7 +180,7 @@ export function CameraRig() {
 
     // Parallax is strongest in the hero and stays subtle inside the building.
     // and nearly stops in the plan view, where turning would skew the drawing.
-    const sway = (1 - 0.7 * clamp01(j - 1)) * (1 - 0.85 * clamp01(j - (J_PLAN - 1)));
+    const sway = (1 - 0.7 * clamp01(j - 1)) * (1 - 0.85 * planWeight(j));
     const radius = pose.radius;
     const phi = pose.phi + s.py * PARALLAX.polar * sway;
     const theta = pose.theta + s.px * PARALLAX.azimuth * sway;

@@ -91,6 +91,8 @@ export function XRay() {
         blending: AdditiveBlending,
         depthWrite: false,
         side: DoubleSide,
+        // Additive: draw order is irrelevant, so skip three's two-pass DoubleSide (a program re-check per frame).
+        forceSinglePass: true,
       });
     return { enter: make(), exit: make(), edge };
   }, []);

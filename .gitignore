@@ -39,3 +39,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# large BIM source models (kept locally for later, too big for GitHub)
+*.nwd
+*.nwc
+*.rvt
+*.ifc
+*.ifczip
+
+# large reference media in project root (never commit)
+/INTERACTIVE_EXT_MORPH.mp4
+/healthbim/
+
+# APS model pipeline: downloads and converted models (large, project data)
+/tools/aps/out/
+/tools/ifc/out/

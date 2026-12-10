@@ -18,7 +18,7 @@ Tick items off as you send them. Items marked **Blocking** must arrive before th
 
 ## 2. Plugin text
 
-The text for all four plugins is our own sample copy, written from the brief. Each plugin panel says so in small print ("Sample copy, to be replaced…").
+The text for the Sprinkler, Hangers, Electrical and Smart Annotation plugins is our own sample copy, written from the brief. SmartDesign, Isometric and Productivity use the wording of your tool guide. Each plugin panel says so in small print ("Sample copy, to be replaced…").
 
 For each plugin, please send or approve (Blocking):
 
@@ -26,10 +26,16 @@ For each plugin, please send or approve (Blocking):
 - [ ] **MEP Hangers**: same as above.
 - [ ] **Electrical Automation**: same as above.
 - [ ] **Smart Annotation**: same as above.
+- [ ] **SmartDesign** (new, first chapter: CAD to BIM, then AHU zoning): the text is taken from your tool guide (CAD2BIM, CAD Grid Creator, AHU Zoning). Please approve it.
+  - The 3D demo shows a sample CAD plan ("L1-ARCH.dwg", layers A-WALL, A-DOOR, A-GLAZ, S-GRID) turning into 10 walls, 5 doors and 3 windows, then 3 zones named AHU-01 to AHU-03. Send your real layer and AHU naming if you want it to match.
+- [ ] **Isometric** (new, chapter 6: Export ISO): the text is taken from your tool guide (MorphLab-Isometric). Please approve it.
+  - The 3D demo traces the Level 1 sprinkler main and 2 branches, then draws them on a sample sheet "ISO-L1-SP-001" with a 5-line bill of materials (pipe DN65 21.0 m, pipe DN25 34.5 m, 2 reducing tees, 10 K80 heads, 4 end caps; measured from the demo model). Send a real exported isometric if you want the sheet layout, title block and BOM columns to match.
+- [ ] **Productivity** (new, last chapter: Warning Manager, then ProSheets): the text is taken from your tool guide (MorphLab-Productivity). Please approve it.
+  - The 3D demo flags 8 sample warnings in 4 sample types and resolves them, then exports 6 sample sheets (A-101, FP-101, M-101, E-101, MEP-101, ISO-001) to PDF and DWG. Send your real warning types and sheet numbering if you want them to match.
 
 Please also confirm these claims, which appear across the site:
 
-- [ ] All four plugins support **Revit 2023 to 2026** and install with **one installer**.
+- [ ] All plugins support **Revit 2023 to 2026** and install with **one installer**.
 - [ ] Smart Annotation follows **ISO 19650** tagging rules.
 - [ ] Smart Annotation includes an **AI chat copilot**.
 - [ ] Users can load **their own families and naming**, for sprinklers and hangers.
@@ -43,9 +49,16 @@ Please also confirm these claims, which appear across the site:
   - _Today:_ a sample office layout (stair, lift, meeting rooms, pantry), panel "DB-L1" and 8 sample tags (for example "SA duct 1000×450, BOD +3225").
   - The electrical demo also shows a live **DB-L1 panel schedule** with the load per phase. _Today:_ every LED panel counts as 36 W (a sample value). Please send real fixture wattages, or tell us to show fixture counts only.
 
+- [ ] **Tool library (MorphLab Ecosystem Tool Guide).** The site now has a "Tools" section listing all 79 tools from your guide in its four packages (Annotation, Productivity, SmartDesign, Isometric). The text is copied word for word from the guide.
+  - Please confirm the guide is final and that every tool in it is available today.
+  - Are Sprinkler Designer, MEP Hangers and Electrical Automation separate plugins next to these four packages? _Today:_ the site shows both, and the hero line says "7 plugins in 3D · 79 Revit tools".
+  - Is "Smart Annotation" the same product as "MorphLab-Annotation"? If so, we will use one name everywhere.
+    - _Today:_ the Smart Annotation panel has a link "All 39 tools in MorphLab-Annotation" (SmartDesign, Isometric and Productivity each link to their own package), on the site, in the 3D explorer and on the kiosk. If they are different products, we will remove that link.
+  - Do the four packages also support Revit 2023 to 2026? The site says so for the plugins only.
+
 ## 3. Demo videos
 
-- [ ] **One screen recording from Revit per plugin** (4 in total).
+- [ ] **One screen recording from Revit per plugin** (7 in total, including SmartDesign, Isometric and Productivity).
   - These play when a visitor clicks "Watch demo".
   - Suggested format: MP4, 1920×1080, 30–90 seconds, no music needed.
   - Please hide any client project names or data in the model.
@@ -104,6 +117,17 @@ We have not added testimonials, client logos, awards or performance numbers (suc
 - [ ] **Link to the website you saw**, the one where clicking the house moves the camera forward.
   - We built the experience from your description. We would like to compare it with that site and make sure we match it and go further.
 
+## 10. Hospital page (`/hospital`)
+
+- [x] **IFC export of the structural model** (received). Levels, floor plates, cores and the structure on the page now come from it.
+- [ ] **Architectural export (IFC or FBX) with the facade.** The structural model has no facade, so the page draws one, labelled "Facade illustrative". Optional: send it if the real facade should show.
+- [ ] **Which architectural level is which structural level, at the top of the tower?** The coordination model names floors up to FL26 (wards FL19 to FL25, royal suites FL26). The structural model stops at F23, with F24 as the roof. For now the page shows wards on FL19 to FL22 and the suites on FL23.
+- [ ] **Can the project be named publicly?** Until we hear back, the page calls it "Hospital tower".
+- [ ] **Is there a helipad?** The structural model has none. The page shows a raised helideck above the roof's plant screen. We will remove it if there isn't one.
+- [ ] **MorphLab tool rules for the live demo on P6 / FL10.** Sprinkler spacing, hanger spacing, circuit size and phase rules are sample values. Send the plugins' defaults.
+- [ ] **Construction programme (optional).** The Structure tab plays an illustrative bottom-up sequence, level by level, with no dates. Send the contractor's programme if it should follow the real order.
+- [ ] **Clinical design rules and room layout.** The air pressure, air change, medical gas outlet and power branch rules are sample values after ASHRAE 170 and NFPA 99. The rooms are illustrative, placed on the real column grid. Send the engineer of record's values and the architectural layout of P6 (theatres) and FL10 (ICU).
+
 ---
 
 ## For developers: where each placeholder lives
@@ -116,8 +140,12 @@ Every placeholder in the code is marked `TODO(client)`. Search for that marker t
 | Intro animation square positions (re-measure from SVG)              | `lib/logo.ts`, `public/brand/`                                                         |
 | Hero text                                                           | `lib/content.ts` (`hero`)                                                              |
 | Plugin text, sample-copy note                                       | `lib/content.ts` (`plugins`, `pluginsSection.sampleNote`)                              |
+| Tool library (79 tools, 4 packages)                                 | `lib/toolCatalog.ts`; section copy in `lib/content.ts` (`toolLibrary`)                 |
 | Plugin "Run" dialog fields                                          | `lib/content.ts` (`runDialog.settings`)                                                |
 | Plan view text (titles, rooms, legend, tags)                        | `lib/content.ts` (`planView`, `annotationTags`); layout in `lib/plan.ts`               |
+| SmartDesign demo (CAD file / layer names, AHU zones)                | `lib/content.ts` (`designView`); layout and zones in `lib/design.ts`                   |
+| Isometric demo (sheet number, title block, BOM)                     | `lib/content.ts` (`isoView`); run and BOM quantities in `lib/iso.ts`                   |
+| Productivity demo (warning types, sheet list, export formats)       | `lib/content.ts` (`publishView`); warnings and timing in `lib/publish.ts`              |
 | Panel schedule (sample fixture wattage)                             | `lib/content.ts` (`panelSchedule.fixtureWatts`)                                        |
 | Demo videos (`demoVideo` per plugin; put files in `public/videos/`) | `lib/content.ts`                                                                       |
 | Why MorphLab, MorphVision figures                                   | `lib/content.ts` (`why`)                                                               |

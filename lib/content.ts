@@ -7,11 +7,13 @@
  *   CLIENT-TODO.md is generated from these markers in Phase 10.
  */
 
+import type { PackageId } from "./toolCatalog";
+
 /* ------------------------------------------------------------------ */
 /* Types                                                              */
 /* ------------------------------------------------------------------ */
 
-export type PluginId = "sprinkler" | "hangers" | "electrical" | "annotation";
+export type PluginId = "smartdesign" | "sprinkler" | "hangers" | "electrical" | "annotation" | "isometric" | "productivity";
 
 export interface Plugin {
   id: PluginId;
@@ -28,6 +30,8 @@ export interface Plugin {
   counterLabel: string;
   /** Path under /public/videos, or null until the client sends a recording. */
   demoVideo: string | null;
+  /** The tool guide package this plugin belongs to (its tool list opens from the panels), if any. */
+  toolPackage: PackageId | null;
 }
 
 export interface Step {
@@ -47,7 +51,7 @@ export const site = {
   wordmark: "morph",
   title: "MorphLab | Revit MEP automation plugins",
   description:
-    "MorphLab builds Revit plugins that automate sprinkler layout, MEP hangers, electrical circuits and tagging, for Revit 2023 to 2026.",
+    "MorphLab builds Revit plugins that turn CAD plans into models, automate sprinkler layout, MEP hangers, electrical circuits and tagging, and issue isometrics and sheets, for Revit 2023 to 2026.",
   // TODO(client): production domain, used for metadata, sitemap and Open Graph.
   url: null as string | null,
   logo: {
@@ -81,12 +85,15 @@ export const socials = [
 export const nav = {
   links: [
     { label: "Plugins", href: "#plugins" },
+    { label: "Tools", href: "#tools" },
     { label: "How it works", href: "#how" },
     { label: "Why MorphLab", href: "#why" },
     { label: "Exhibition", href: "#exhibition" },
     { label: "Contact", href: "#contact" },
   ],
   cta: { label: "Request a demo", href: "#contact" },
+  /** Separate page, not a section: the interactive hospital model. */
+  page: { label: "Hospital in 3D", short: "Hospital", href: "/hospital", tag: "3D" },
 } as const;
 
 /* ------------------------------------------------------------------ */
@@ -102,7 +109,8 @@ export const hero = {
   sub: "MorphLab builds Revit plugins that take the repetitive MEP work off your team, from sprinkler layout to the final tagged drawing. Step inside the building to see each one at work.",
   primaryCta: "Step inside the building",
   secondaryCta: { label: "View plugins", href: "#plugins" },
-  meta: ["4 plugins", "Revit 2023–2026", "ISO 19650 tagging"],
+  // The 79 is the tool count in the client's Ecosystem Tool Guide (lib/toolCatalog.ts).
+  meta: ["7 plugins in 3D", "79 Revit tools", "Revit 2023–2026"],
   scrollCue: "Scroll",
 } as const;
 
@@ -127,14 +135,14 @@ export const intro = {
 /* ------------------------------------------------------------------ */
 
 export const pluginsSection = {
-  title: "Four plugins that do the repetitive MEP work in Revit",
-  lead: "Each plugin handles one part of the job your team repeats on every project. Use one, or run all four on the same model.",
+  title: "From CAD plan to issued sheets, seven plugins at work in Revit",
+  lead: "Each plugin handles one part of the job your team repeats on every project, from turning the CAD plan into a model to the tags, isometrics and sheets you issue. Use one, or run them all on the same model.",
   installNote: "All plugins support Revit 2023 to 2026 and install with one installer.",
   seeIn3d: "See it in 3D",
   watchDemo: "Watch demo",
   // TODO(client): remove once final plugin text is supplied.
   sampleNote: "Sample copy, to be replaced with MorphLab's final product text.",
-  /** Chapter counter, e.g. "Plugin 02 / 04". */
+  /** Chapter counter, e.g. "Plugin 02 / 07". */
   chapterLabel: "Plugin",
   /** Hangers stat depends on which systems the scene has built (lib/mep.ts hangerCount). */
   hangersStat: (count: number) => `In this demo: ${count} hangers placed`,
@@ -147,6 +155,25 @@ export const pluginsSection = {
 
 // TODO(client): final text for each plugin (name, summary, bullets) and demo recordings from Revit.
 export const plugins: Plugin[] = [
+  {
+    // Text from the MorphLab Ecosystem Tool Guide (CAD2BIM, CAD Grid Creator, AHU Zoning; lib/toolCatalog.ts).
+    id: "smartdesign",
+    name: "SmartDesign",
+    chip: "CAD to BIM",
+    accent: { hex: "#1BA3E0", token: "morph-400" },
+    summary:
+      "Converts CAD geometry and block information into coordinated Revit building elements, then groups the spaces into HVAC zones by AHU.",
+    bullets: [
+      "Reads CAD layers, lines, polylines and blocks",
+      "Creates walls, panels, ceilings, doors and windows",
+      "Native Revit grids from CAD grid linework",
+      "AHU Zoning: HVAC zones from AHU tags",
+    ],
+    demoStat: "In this demo: 10 walls, 5 doors and 3 windows from one CAD plan, then 3 AHU zones",
+    counterLabel: "Elements created",
+    demoVideo: null, // TODO(client): demo video
+    toolPackage: "smartdesign",
+  },
   {
     id: "sprinkler",
     name: "Sprinkler Designer",
@@ -163,6 +190,7 @@ export const plugins: Plugin[] = [
     demoStat: "In this demo: 35 heads on 7 branch lines",
     counterLabel: "Heads placed",
     demoVideo: null, // TODO(client): demo video
+    toolPackage: null,
   },
   {
     id: "hangers",
@@ -180,6 +208,7 @@ export const plugins: Plugin[] = [
     demoStat: null, // computed from the scene at runtime
     counterLabel: "Hangers placed",
     demoVideo: null, // TODO(client): demo video
+    toolPackage: null,
   },
   {
     id: "electrical",
@@ -196,6 +225,7 @@ export const plugins: Plugin[] = [
     demoStat: "In this demo: 12 light fixtures on 4 circuits",
     counterLabel: "Fixtures powered",
     demoVideo: null, // TODO(client): demo video
+    toolPackage: null,
   },
   {
     id: "annotation",
@@ -213,6 +243,45 @@ export const plugins: Plugin[] = [
     demoStat: "In this demo: 8 tags on the Level 1 plan",
     counterLabel: "Tags placed",
     demoVideo: null, // TODO(client): demo video
+    toolPackage: "annotation", // TODO(client): confirm Smart Annotation is the MorphLab-Annotation package
+  },
+  {
+    // Text from the MorphLab Ecosystem Tool Guide (Export ISO, ISO Generation Settings, Smart P&ID; lib/toolCatalog.ts).
+    id: "isometric",
+    name: "Isometric",
+    chip: "Piping isometrics",
+    accent: { hex: "#5FE3B0", token: "mint-400" },
+    summary:
+      "Generates piping isometric drawings from the active Revit model, using your project configuration and drawing template, with a bill of materials on every sheet.",
+    bullets: [
+      "Works from 3D or floor-plan views",
+      "Symbol, drawing-number, unit and line-condition settings",
+      "Title blocks and BOM columns from your templates",
+      "Smart P&ID: CAD block attributes beside Revit pipes",
+    ],
+    demoStat: "In this demo: the Level 1 sprinkler main and 2 branches on one isometric, with a 5-line BOM",
+    counterLabel: "BOM lines",
+    demoVideo: null, // TODO(client): demo video
+    toolPackage: "isometric",
+  },
+  {
+    // Text from the MorphLab Ecosystem Tool Guide (Warning Manager, ProSheets; lib/toolCatalog.ts).
+    id: "productivity",
+    name: "Productivity",
+    chip: "QC and publishing",
+    accent: { hex: "#F5F8FA", token: "paper-50" },
+    summary:
+      "Organises Revit warnings so you can inspect, isolate and resolve them, then exports sheets and views to PDF or DWG from active, local or cloud models.",
+    bullets: [
+      "Warning Manager: group, filter and resolve warnings",
+      "ProSheets: PDF and DWG export from one or many models",
+      "Naming, format, printer and export-setup controls",
+      "Bulk schedules, link worksets and Excel tables",
+    ],
+    demoStat: "In this demo: 8 warnings resolved, then 6 sheets exported to PDF and DWG",
+    counterLabel: "Sheets exported",
+    demoVideo: null, // TODO(client): demo video
+    toolPackage: "productivity",
   },
 ];
 
@@ -286,6 +355,63 @@ export const planView = {
  * Electrical: DB-L1 panel schedule, filled in live while Smart Loop wires the
  * circuits (scroll chapter and explore panel).
  */
+/**
+ * SmartDesign demo: text drawn on the CAD plan and the AHU zones in the 3D
+ * scene (layout in lib/design.ts).
+ * TODO(client): file, layer and AHU names are samples; send your CAD layer standard if it differs.
+ */
+export const designView = {
+  cadTitle: "CAD import · L1-ARCH.dwg",
+  layers: "A-WALL · A-DOOR · A-GLAZ · S-GRID",
+  zone: (name: string) => `${name} zone`,
+} as const;
+
+/**
+ * Isometric demo: the drawing Export ISO produces (layout in lib/iso.ts).
+ * TODO(client): drawing number, title block and BOM wording are samples; send a real isometric to match.
+ */
+export const isoView = {
+  number: "ISO-L1-SP-001",
+  title: "Sprinkler main and branches, Level 1",
+  project: "Demo model · MorphLab",
+  meta: ["Rev A", "Scale NTS", "Units mm"],
+  generator: "MorphLab-Isometric · Export ISO",
+  bomTitle: "Bill of materials",
+  bomHead: ["Pt", "Description", "Size", "Qty"],
+  /** BOM descriptions, in the order of lib/iso.ts ISO_BOM. */
+  bomRows: ["Pipe", "Pipe", "Reducing tee", "Sprinkler head", "End cap"],
+  exported: "Exported",
+  flow: "FLOW",
+} as const;
+
+/**
+ * Productivity demo: Warning Manager, then the sheet set ProSheets exports
+ * (layout in lib/publish.ts).
+ * TODO(client): sheet numbers, names and warning types are samples.
+ */
+export const publishView = {
+  warnings: "Warning Manager",
+  warningCount: (n: number) => (n === 0 ? "No warnings" : `${n} warning${n === 1 ? "" : "s"}`),
+  warningTypes: [
+    "Elements overlap",
+    "Duplicate instances",
+    "Room not enclosed",
+    "Tag off its host",
+  ],
+  resolved: "Resolved",
+  project: "Demo model · MorphLab",
+  level: "Level 1",
+  formats: ["PDF", "DWG"],
+  sheets: [
+    { number: "A-101", name: "Floor plan" },
+    { number: "FP-101", name: "Sprinkler layout" },
+    { number: "M-101", name: "Ductwork and hangers" },
+    { number: "E-101", name: "Lighting layout" },
+    { number: "MEP-101", name: "Coordinated ceiling plan" },
+    { number: "ISO-001", name: "Sprinkler isometric" },
+  ],
+} as const;
+
 export const panelSchedule = {
   title: "DB-L1 panel schedule",
   caption: "Panel schedule for DB-L1. Rows fill in as each lighting circuit is wired.",
@@ -306,7 +432,7 @@ export const story = {
   title: "Inside the building",
   lead: "Lift the floors away and look above the Level 1 ceiling, where every service is placed by a plugin.",
   floorTitle: "Level 1, above the ceiling",
-  floorText: "The supply ducts are already in. Keep scrolling to watch each plugin place the rest.",
+  floorText: "The supply ducts are already in. Keep scrolling: first the walls come in from the CAD plan, then each plugin places the rest.",
 } as const;
 
 export const explore = {
@@ -355,6 +481,12 @@ export const runDialog = {
   count: (label: string, placed: number, total: number) => `${label} ${placed} / ${total}`,
   done: "Done",
   settings: {
+    smartdesign: [
+      { label: "CAD import", value: "L1 architectural plan" },
+      { label: "Layers", value: "A-WALL, A-DOOR, A-GLAZ" },
+      { label: "Element types", value: "Walls, doors, windows" },
+      { label: "AHU parameter", value: "AHU tag" },
+    ],
     sprinkler: [
       { label: "Head family", value: "K80" },
       { label: "Spacing", value: "3.0 × 3.0 m" },
@@ -372,6 +504,18 @@ export const runDialog = {
       { label: "Fixtures", value: "12 selected" },
       { label: "Phases", value: "R · Y · B" },
       { label: "Circuits", value: "4" },
+    ],
+    isometric: [
+      { label: "Template", value: "A3 isometric, BOM" },
+      { label: "Line", value: "Sprinkler main + 2 branches" },
+      { label: "Drawing No.", value: "ISO-L1-SP-001" },
+      { label: "Units", value: "mm" },
+    ],
+    productivity: [
+      { label: "Warnings", value: "Grouped by type" },
+      { label: "Sheets", value: "6 selected" },
+      { label: "Formats", value: "PDF + DWG" },
+      { label: "File name", value: "Sheet number" },
     ],
     annotation: [
       { label: "Rules", value: "ISO 19650" },
@@ -391,6 +535,43 @@ export const kiosk = {
   unsupported: {
     title: "This screen cannot show the 3D building",
     body: "WebGL is turned off or not available on this computer. Turn on hardware acceleration in the browser settings, then restart the kiosk.",
+  },
+} as const;
+
+/* ------------------------------------------------------------------ */
+/* Tool library (the four ecosystem packages, lib/toolCatalog.ts)     */
+/* ------------------------------------------------------------------ */
+
+export const toolLibrary = {
+  eyebrow: "Tool library",
+  title: "79 tools across four MorphLab packages",
+  lead: "Beyond the MEP plugins, MorphLab covers the rest of the Revit job: design, documentation, productivity and piping isometrics. Pick a package, search by name or task, and open any tool to see what it does.",
+  packagesLabel: "Package",
+  all: "All packages",
+  allShort: "All",
+  searchLabel: "Search tools",
+  searchPlaceholder: "Search, e.g. door tag, Excel, CAD",
+  categoriesLabel: "Category",
+  allCategories: "All",
+  count: (shown: number, total: number) => (shown === total ? `${total} tools` : `${shown} of ${total} tools`),
+  empty: "No tool matches that search.",
+  clear: "Clear search",
+  showAll: (n: number) => `Show all ${n} tools`,
+  showLess: "Show fewer",
+  toolLabel: (no: number) => `Tool ${String(no).padStart(2, "0")}`,
+  details: "Details",
+  features: "Key features",
+  benefits: "Benefits",
+  workflow: "Workflow",
+  close: "Close tool details",
+  prev: "Previous tool",
+  next: "Next tool",
+  source: "Tool text from the MorphLab Ecosystem Tool Guide, 2026 edition.",
+  /** A plugin's whole package, opened from its chapter panel or the explore panel. */
+  packageTools: {
+    open: (n: number, name: string) => `All ${n} tools in ${name}`,
+    lead: "Every tool in this package, as listed in the MorphLab Ecosystem Tool Guide. Pick one to see its features and workflow.",
+    close: "Close tool list",
   },
 } as const;
 
@@ -535,6 +716,354 @@ export const footer = {
   headings: { site: "Explore", contact: "Contact", follow: "Follow" },
   navLabel: "Footer",
   backToTop: "Back to top",
-  links: nav.links,
+  links: [...nav.links, nav.page],
   socials,
+} as const;
+
+/* ------------------------------------------------------------------ */
+/* Hospital explorer (/hospital, lib/hospital.ts)                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Copy for the interactive hospital page. Levels, floor plates and the
+ * structure come from the project's structural Revit model (IFC export);
+ * departments from the coordination model. The facade is illustrative.
+ */
+export const hospital = {
+  // TODO(client): confirm the project may be named publicly; until then it stays generic.
+  title: "MorphLab | Hospital in BIM, interactive",
+  description:
+    "Walk a hospital tower modelled in Revit: every department, every level, and the MEP systems behind the ceilings.",
+  eyebrow: "Healthcare BIM",
+  projectName: "Hospital tower",
+  projectMeta: "Podium P0 to FL9 · Tower FL10 to FL23 · 6 basements",
+  // TODO(client): drop once an architectural export (with the facade) replaces the drawn skin.
+  illustrative: {
+    label: "Facade illustrative",
+    detail:
+      "Levels, floor plates, cores and structure come from the project's Revit model. The facade is drawn: the structural model has none.",
+  },
+  backToSite: "Back to morph",
+  loading: "Loading the hospital",
+  unsupported: {
+    title: "This device cannot show the 3D model",
+    body: "WebGL is turned off or not available. The department and level lists below still work.",
+  },
+  hint: { mouse: "Drag to orbit · Scroll to zoom", touch: "Drag to orbit · Pinch to zoom" },
+  nav: {
+    label: "Hospital explorer",
+    tabs: {
+      overview: "Overview",
+      departments: "Departments",
+      floors: "Floors",
+      mep: "MEP systems",
+      structure: "Structure",
+    },
+    /** Phones: five tabs share 390 px. */
+    short: {
+      overview: "Overview",
+      departments: "Depts",
+      floors: "Floors",
+      mep: "MEP",
+      structure: "Structure",
+    },
+  },
+  time: {
+    label: "Time of day",
+    day: "Day",
+    night: "Night",
+  },
+  overview: {
+    title: "Inside a hospital tower",
+    body: "Emergency, operating theatres, intensive care, imaging and wards, level by level, with the ducts, pipes and medical gas that keep them running. Pick a department, open a floor, or switch on the MEP systems.",
+    /** Values are counted from lib/hospital.ts. */
+    stats: { levels: "levels", departments: "departments", systems: "MEP systems" },
+    cta: "Explore departments",
+  },
+  departments: {
+    title: "Departments",
+    hint: "Pick a department to fly to its floor.",
+    groups: {
+      critical: "Critical care",
+      surgery: "Surgery",
+      diagnostics: "Diagnostics & outpatient",
+      inpatient: "Inpatient",
+      services: "Services",
+    },
+    names: {
+      emergency: "Emergency",
+      icu: "Intensive care (ICU)",
+      ccu: "Coronary care (CCU)",
+      nicu: "Birth suite & NICU",
+      theatres: "Operating theatres",
+      endoscopy: "Endoscopy",
+      cssd: "Sterile services (CSSD)",
+      imaging: "Imaging & MRI",
+      labs: "Laboratories",
+      outpatient: "Outpatient clinics",
+      inpatient: "Inpatient wards",
+      suites: "Royal suites",
+      therapy: "Therapy & staff dining",
+      entrance: "Main entrance & auditorium",
+      kitchen: "Kitchen & bakery",
+      plant: "Main MEP plant",
+      parking: "Parking",
+    },
+  },
+  floors: {
+    title: "Floors",
+    hint: "Open a level: the floors above lift away.",
+    railLabel: "Levels",
+    zones: { tower: "Tower", podium: "Podium", basement: "Basements" },
+    close: "Close floor",
+  },
+  mep: {
+    title: "MEP systems",
+    hint: "Switch systems on and off. Risers run through the cores, mains along every floor.",
+    systems: {
+      hvac: "HVAC",
+      plumbing: "Plumbing",
+      fire: "Fire protection",
+      medgas: "Medical gas",
+      electrical: "Electrical",
+    },
+    // The risers and mains drawn now are a schematic, not the model.
+    schematic: "Schematic. The coordinated Revit services replace it once the models are converted.",
+  },
+  /** Structure tab (lib/hospitalBuild.ts): the IFC frame, its construction sequence and section cuts. */
+  structure: {
+    title: "Structure",
+    hint: "The real frame from the structural IFC. Watch it go up level by level, or cut it open.",
+    sequence: "Construction sequence",
+    play: "Play",
+    pause: "Pause",
+    replay: "Replay",
+    stages: {
+      basement: "Substructure",
+      podium: "Podium frame",
+      tower: "Tower frame",
+      roof: "Roof",
+      done: "Frame complete",
+    },
+    /** Every figure is measured from the model's solids by tools/ifc/hospital.mjs. */
+    quantities: {
+      title: "Quantities from the model",
+      concrete: "concrete in place",
+      of: (total: string) => `of ${total} m³`,
+      slab: "Slab area",
+      columns: "Columns",
+      beams: "Beams",
+      grades: {
+        "30 MPa": "30 MPa",
+        "35 MPa": "35 MPa",
+        "40 MPa": "40 MPa",
+        "50 MPa": "50 MPa",
+        precast: "Precast",
+        unset: "Grade not set",
+      },
+      gradesLabel: "Concrete by grade",
+    },
+    cuts: "Section box",
+    section: "Section A–A",
+    plan: "Plan cut",
+    off: "Off",
+    clear: "Clear cuts",
+    // TODO(client): replace with the contractor's programme if they share one.
+    note: "Illustrative sequence: bottom-up by level, not the project programme. Quantities are measured from the model's solids, not a bill of quantities.",
+    noteShort: "Illustrative sequence. Quantities from the model's solids, not a BOQ.",
+    quantitiesTab: "Quantities",
+  },
+  info: {
+    level: "Level",
+    departments: "Departments",
+    elevation: "Floor level",
+    /** Measured from the structural model (lib/hospitalModel.ts). */
+    quantities: { concrete: "Concrete", slab: "Slab", columns: "Columns" },
+    noDepartment: "Plant, cores and circulation",
+    detailed: {
+      badge: "Detailed model",
+      body: "Columns, cores and beams are the Revit structure. Ducts, medical gas and trays are a preview laid around them.",
+    },
+    standard: "Structure from the Revit model. Services follow level by level.",
+    open: "Open floor",
+    close: "Back to building",
+  },
+  /** MorphLab tools run on a detailed floor (lib/hospitalTools.ts). Every figure is counted from the layout. */
+  tools: {
+    title: "Run a MorphLab tool",
+    hint: "Each tool reads this floor's real structure: columns, cores, beam depths.",
+    runAll: "Run all four",
+    run: "Run",
+    replay: "Replay",
+    running: "Laying out",
+    names: {
+      sprinkler: "Sprinkler Designer",
+      hangers: "MEP Hangers",
+      electrical: "Electrical Automation",
+      annotation: "Smart Annotation",
+    },
+    result: {
+      sprinkler: (s: { heads: number; branches: number; pipe: number; moved: number; perHead: number }) =>
+        `${s.heads} heads on ${s.branches} branch lines, ${s.pipe} m of pipe. ${s.moved} moved clear of columns. About ${s.perHead} m² per head.`,
+      hangers: (s: { hangers: number; rods: number; toBeams: number; toSlab: number; rod: number; longest: number }) =>
+        `${s.hangers} supports, ${s.rods} rods cut to the structure above: ${s.toBeams} fix to beams, ${s.toSlab} to the slab. ${s.rod} m of rod, longest ${s.longest} m.`,
+      electrical: (s: { fixtures: number; circuits: number; perPhase: Record<"R" | "Y" | "B", number>; wire: number }) =>
+        `${s.fixtures} light fittings on ${s.circuits} circuits, phases balanced R ${s.perPhase.R} · Y ${s.perPhase.Y} · B ${s.perPhase.B}. ${s.wire} m of wiring.`,
+      annotation: (n: number) => `${n} tags on clean rails, no overlaps. Levels read from the model (BOD, BOP, beam undersides).`,
+    },
+    // TODO(client): the rules are sample values; replace with the plugins' defaults.
+    note: "Sample rules. Counts come from this layout on the real structure.",
+  },
+  /**
+   * Clinical layers on the detailed floors (lib/hospitalClinical.ts). Rooms are illustrative
+   * (the IFC is structure only); every figure is counted from that layout and its rules.
+   */
+  clinical: {
+    title: "Clinical layers",
+    hint: "How the floor works for patients and staff. Rooms are laid out on the real column grid.",
+    layers: { pressure: "Air pressure", gas: "Medical gas", power: "Critical power" },
+    rooms: {
+      or: "OR",
+      sterileCore: "Sterile core",
+      sterileStore: "Sterile store",
+      clean: "Clean utility",
+      soiled: "Soiled utility",
+      pacu: "Recovery",
+      staff: "Staff",
+      icu: "ICU",
+      aii: "Isolation (AII)",
+      pe: "Protective (PE)",
+      nurse: "Nurse base",
+      support: "Support",
+      plant: "Plant",
+      corridor: "Corridor",
+    },
+    pressure: { 2: "++", 1: "+", 0: "neutral", [-1]: "−" } as Record<number, string>,
+    legend: {
+      pressure: [
+        { tone: 2, label: "Theatre ++" },
+        { tone: 1, label: "Positive +" },
+        { tone: 0, label: "Neutral" },
+        { tone: -1, label: "Negative −" },
+      ],
+      gas: "One colour per zone valve",
+      branches: { critical: "Critical", lifeSafety: "Life safety", equipment: "Equipment", normal: "Normal" },
+    },
+    ach: (ach: number, oa: number) => `${ach} ACH · ${oa} OA`,
+    gases: { o2: "O₂", ma: "MA", vac: "VAC", agss: "AGSS" },
+    zvb: (n: number) => `ZVB ${n}`,
+    zoneRooms: (n: number) => `${n} rooms`,
+    panels: { critical: "Critical branch", lifeSafety: "Life safety", ips: "Isolated power" },
+    result: {
+      theatres: (s: { or: number; ach: number; oa: number; negative: number; doors: number }) =>
+        `${s.or} operating rooms held most positive (${s.ach} ACH, ${s.oa} outdoor), the sterile core positive, ${s.negative} soiled rooms negative. Air moves clean to dirty through ${s.doors} doors.`,
+      icu: (s: { icu: number; aii: number; pe: number; ach: number; doors: number }) =>
+        `${s.icu} intensive care rooms, ${s.aii} isolation rooms negative and ${s.pe} protective room positive (${s.ach} ACH). Air moves clean to dirty through ${s.doors} doors.`,
+      gas: (s: { zones: number; total: number; outlets: string; theatres: boolean }) =>
+        `${s.zones} zone valve boxes, ${s.total} outlets: ${s.outlets}.${s.theatres ? " Each theatre on its own valve." : ""}`,
+      power: (s: { critical: number; ips: number; normal: number }) =>
+        `${s.critical} rooms on the critical branch${s.ips ? `, ${s.ips} theatres on isolated power` : ""}. Corridors on life safety, ${s.normal} rooms on normal power.`,
+    },
+    // TODO(client): sample rules and an illustrative room layout until the engineer of record's values and the architectural model arrive.
+    note: "Illustrative rooms on the real grid. Sample rules after ASHRAE 170 and NFPA 99.",
+  },
+  previewTag: "Preview",
+  /** Tooltip that follows the pointer over the building. */
+  tip: {
+    open: "Click to open this floor",
+    opened: "Open",
+  },
+  /** Patient journey: one patient's route through the departments (the route itself is illustrative). */
+  journey: {
+    start: "Follow a patient",
+    label: "Patient journey",
+    close: "Close",
+    back: "Back",
+    next: "Next",
+    replay: "Replay",
+    note: "Illustrative route. Departments and levels follow the Revit model.",
+    stops: {
+      arrival: {
+        short: "Ambulance bay",
+        title: "Arrival",
+        body: "An ambulance pulls in under the emergency canopy. Follow one patient through the building.",
+      },
+      emergency: {
+        short: "Emergency",
+        title: "Emergency, P1",
+        body: "Assessed and stabilised in the emergency department, one level up from the street.",
+      },
+      imaging: {
+        short: "Imaging",
+        title: "Imaging, P5",
+        body: "Up the lifts for a scan. Imaging, MRI and the laboratories share this floor.",
+      },
+      theatres: {
+        short: "Theatres",
+        title: "Operating theatres, P6",
+        body: "One floor up for surgery. P6 is one of the two floors being modelled in full detail.",
+      },
+      icu: {
+        short: "ICU",
+        title: "Intensive care, FL10",
+        body: "Into the tower to recover under close watch, on the second detailed floor.",
+      },
+      ward: {
+        short: "Ward",
+        title: "Inpatient ward, FL19",
+        // TODO(client): ward floors to confirm against the architectural levels (see lib/hospital.ts).
+        body: "Then a room on the wards, which fill the upper tower from FL19.",
+      },
+      summary: {
+        short: "Whole route",
+        title: "Five departments, one route",
+        body: "Bay to bed through the coordinated model. Every corridor and lift it takes runs past ducts, pipes and medical gas.",
+      },
+    },
+  },
+  /** Guided tour: plays by itself (also after a minute without input); any touch hands control back. */
+  tour: {
+    start: "Take the tour",
+    stop: "Stop tour",
+    label: "Guided tour",
+    // TODO(client): the stand-in tower has a helipad; confirm or drop the rooftop stop.
+    stops: {
+      night: {
+        title: "A hospital, level by level",
+        body: "Six basements, a ten-storey podium and the inpatient tower above it: 29 levels from one coordinated model.",
+      },
+      arrival: {
+        title: "Arrivals",
+        body: "Ambulances pull in under the emergency canopy, beside the main entrance on P0. The emergency department itself is on P1.",
+      },
+      roof: {
+        title: "Rooftop",
+        body: "A plant screen wraps the roof deck, with a helideck raised above it.",
+      },
+      journey: {
+        title: "Follow a patient",
+        body: "From the ambulance bay to emergency, imaging, theatres, intensive care and a ward, through the coordinated model.",
+      },
+      theatres: {
+        title: "Operating theatres, P6",
+        body: "Open the floor and its ducts, pipes, sprinklers and medical gas lay themselves out from the cores.",
+      },
+      icu: {
+        title: "Intensive care, FL10",
+        body: "The second detailed floor. Switch each system on and off to see what runs where.",
+      },
+      stack: {
+        title: "Every level, colour-coded",
+        body: "The stack spreads apart by department: critical care, surgery, diagnostics, inpatient and services.",
+      },
+      mep: {
+        title: "Behind the walls",
+        body: "Risers climb the cores and mains run along every floor: HVAC, plumbing, fire, medical gas and electrical.",
+      },
+      day: {
+        title: "Day and night",
+        body: "Drag the clock to watch the building through a whole day.",
+      },
+    },
+  },
 } as const;

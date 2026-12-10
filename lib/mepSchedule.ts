@@ -4,6 +4,9 @@
  * from it (components/three/mep) and the chapter panels count from it, so the
  * live counters always match what is on screen.
  */
+import { DESIGN_ELEMENT_TIMES } from "./design";
+import { ISO_BOM_TIMES } from "./iso";
+import { SHEET_TIMES } from "./publish";
 import { ELECTRICAL, HANGERS, SPRINKLER } from "./mep";
 import { PLAN_TAGS } from "./plan";
 import type { PluginId } from "./content";
@@ -106,6 +109,12 @@ const TAG_TIMES = PLAN_TAGS.map((_, i) => tagPlaced(i));
 /** Elements placed at build progress p, out of the total the demo places. */
 export function placedAt(id: PluginId, p: number, built: BuiltSystems): { placed: number; total: number } {
   switch (id) {
+    case "smartdesign":
+      return { placed: countAt(DESIGN_ELEMENT_TIMES, p), total: DESIGN_ELEMENT_TIMES.length };
+    case "isometric":
+      return { placed: countAt(ISO_BOM_TIMES, p), total: ISO_BOM_TIMES.length };
+    case "productivity":
+      return { placed: countAt(SHEET_TIMES, p), total: SHEET_TIMES.length };
     case "sprinkler":
       return { placed: countAt(SPRINKLER_TIMES, p), total: SPRINKLER_TIMES.length };
     case "electrical":

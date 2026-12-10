@@ -7,6 +7,7 @@ import { Contact } from "@/components/sections/Contact";
 import { PluginsStory } from "@/components/sections/PluginsStory";
 import { ScrollStory } from "@/components/sections/ScrollStory";
 import { PluginChapter } from "@/components/sections/PluginChapter";
+import { ToolLibrary } from "@/components/sections/ToolLibrary";
 
 export default function Home() {
   return (
@@ -20,6 +21,8 @@ export default function Home() {
           <PluginChapter key={id} id={id} index={i} />
         ))}
       </PluginsStory>
+
+      <ToolLibrary />
 
       <HowItWorks />
       <Why />

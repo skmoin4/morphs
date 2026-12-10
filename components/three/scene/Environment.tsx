@@ -131,8 +131,12 @@ function loadNightEnvironment(): Promise<CompressedCubeTexture> {
 // Start the download with this chunk, while the canvas creates its WebGL context.
 if (typeof window !== "undefined") void loadNightEnvironment().catch(() => undefined);
 
-/** Puts the baked map on the scene, then lets the stage compile (see Precompile in CanvasRoot). */
-function BakedEnvironment() {
+/**
+ * Puts the baked map on the scene, then lets the stage compile (see Precompile
+ * in CanvasRoot). Shared with the hospital scene, which then drives the
+ * intensity from its time of day.
+ */
+export function BakedEnvironment() {
   const get = useThree((s) => s.get);
   const setEnvReady = useAppStore((s) => s.setEnvReady);
 

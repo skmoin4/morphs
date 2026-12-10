@@ -11,9 +11,8 @@ import { readProgress } from "./progress";
 import type { ProgressInput } from "./types";
 
 const DEPTH = BUILDING.depth - 0.4;
-/** From just under the ceiling tiles up to the slab above. */
-const HEIGHT = LEVEL.slabY - LEVEL.ceilingY + 0.1;
-const sheetGeo = new PlaneGeometry(DEPTH, HEIGHT).rotateY(Math.PI / 2);
+/** Default band: from just under the ceiling tiles up to the slab above. */
+const BAND = { bottom: LEVEL.ceilingY - 0.05, top: LEVEL.slabY + 0.05 } as const;
 /** Sheet stays inside the building's services zone. */
 const X_RANGE = 11.6;
 
@@ -46,6 +45,9 @@ interface MorphSweepProps {
   progress: ProgressInput;
   /** Tint, "r,g,b" 0..255. */
   color: string;
+  /** Floor-local height band the curtain covers (default: the services zone above the ceiling). */
+  bottom?: number;
+  top?: number;
 }
 
 /**
@@ -53,8 +55,10 @@ interface MorphSweepProps {
  * the channel's trailing front across Level 1 (floor-local; the front is a
  * world x, and the building sits at x = 0). Only shown while it sweeps.
  */
-export function MorphSweep({ channel, progress, color }: MorphSweepProps) {
+export function MorphSweep({ channel, progress, color, bottom = BAND.bottom, top = BAND.top }: MorphSweepProps) {
   const ref = useRef<Mesh>(null);
+  const geometry = useMemo(() => new PlaneGeometry(DEPTH, top - bottom).rotateY(Math.PI / 2), [bottom, top]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   const material = useMemo(
     () =>
       new MeshBasicMaterial({
@@ -63,6 +67,8 @@ export function MorphSweep({ channel, progress, color }: MorphSweepProps) {
         blending: AdditiveBlending,
         depthWrite: false,
         side: DoubleSide,
+        // Additive: draw order is irrelevant, so skip three's two-pass DoubleSide (a program re-check per frame).
+        forceSinglePass: true,
         // Above 1 once bloom's threshold is applied: the foot line glows.
         color: "#ffffff",
       }),
@@ -93,9 +99,9 @@ export function MorphSweep({ channel, progress, color }: MorphSweepProps) {
   return (
     <mesh
       ref={ref}
-      geometry={sheetGeo}
+      geometry={geometry}
       material={material}
-      position={[0, LEVEL.ceilingY + HEIGHT / 2 - 0.05, 0]}
+      position={[0, (bottom + top) / 2, 0]}
       visible={false}
       frustumCulled={false}
       renderOrder={5}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useLenis } from "lenis/react";
 import { nav, site } from "@/lib/content";
 import { MagneticButton } from "./MagneticButton";
@@ -120,6 +121,9 @@ export function Nav() {
                 </li>
               );
             })}
+            <li className="ml-2 border-l border-white/10 pl-3">
+              <PageLink className="min-h-11 text-sm text-white/80 hover:text-white" />
+            </li>
           </ul>
 
           <div className="flex items-center gap-2">
@@ -180,6 +184,9 @@ export function Nav() {
               </a>
             </li>
           ))}
+          <li className="mt-4 border-t border-white/10 pt-6">
+            <PageLink className="min-h-14 text-2xl font-semibold" />
+          </li>
         </ul>
         <div className="mt-auto">
           <a
@@ -195,5 +202,20 @@ export function Nav() {
         </div>
       </div>
     </>
+  );
+}
+
+/** The hospital page: a route, not a section, so it goes through the router (the canvas stays). */
+function PageLink({ className = "" }: { className?: string }) {
+  return (
+    <Link href={nav.page.href} aria-label={nav.page.label} className={`group inline-flex items-center gap-2 transition-colors ${className}`}>
+      <span
+        aria-hidden
+        className="rounded-full border border-cyan-300/40 bg-cyan-300/10 px-1.5 py-0.5 font-mono text-[10px] leading-none tracking-[0.08em] text-cyan-300 transition-colors group-hover:border-cyan-300/80"
+      >
+        {nav.page.tag}
+      </span>
+      {nav.page.short}
+    </Link>
   );
 }

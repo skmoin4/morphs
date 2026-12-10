@@ -14,6 +14,7 @@
   --amber-400: #ffb547; /* warm interior lights, Electrical */
   --red-500: #ff4d4d; /* Sprinkler */
   --steel-300: #9fb3c1; /* Hangers */
+  --mint-400: #5fe3b0; /* Isometric (added with the tool guide packages) */
   --paper-50: #f5f8fa; /* light sections */
   --white: #ffffff;
   --grey-600: #484848; /* logo grey */
@@ -42,6 +43,7 @@
   --color-amber-400: var(--amber-400);
   --color-red-500: var(--red-500);
   --color-steel-300: var(--steel-300);
+  --color-mint-400: var(--mint-400);
   --color-paper-50: var(--paper-50);
   --color-grey-600: var(--grey-600);
 
@@ -1205,4 +1207,439 @@ html[data-attract] .explore-hud-top > :last-child {
 .stage-fallback[data-on="false"],
 .stage-fallback-still[data-on="false"] {
   opacity: 0;
+}
+
+/* ------------------------------------------------------------------
+   Hospital explorer (/hospital, components/hospital/)
+   ------------------------------------------------------------------ */
+html[data-hospital],
+html[data-hospital] body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Legibility at the top (brand, time) and bottom (panels, nav) without dimming the model. */
+.hospital-scrim {
+  background:
+    radial-gradient(ellipse 46rem 21rem at 0 0, rgba(4, 9, 13, 0.62), rgba(4, 9, 13, 0) 74%),
+    linear-gradient(180deg, rgba(4, 9, 13, 0.55) 0%, rgba(4, 9, 13, 0) 22%),
+    linear-gradient(0deg, rgba(4, 9, 13, 0.6) 0%, rgba(4, 9, 13, 0) 28%);
+}
+
+/* Panels float over a bright daytime model too: a denser glass keeps AA contrast. */
+.hospital .glass {
+  background: rgba(7, 18, 25, 0.8);
+}
+
+.hospital-boot {
+  transition: opacity 0.9s var(--ease-expo-out);
+}
+.hospital-boot[data-done="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hospital-panel {
+  animation: hospital-panel-in 0.6s var(--ease-expo-out) both;
+}
+@keyframes hospital-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.hospital-hint {
+  animation: hospital-hint 3.2s var(--ease-power3-in-out) 1.2s both infinite alternate;
+}
+@keyframes hospital-hint {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Active tab: a short glowing bar on top. */
+.hospital-tab::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 36px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--gradient-aurora);
+  box-shadow: 0 0 12px var(--cyan-300);
+  transform: translateX(-50%) scaleX(0);
+  transition: transform 0.4s var(--ease-expo-out);
+}
+.hospital-tab[aria-pressed="true"]::before {
+  transform: translateX(-50%) scaleX(1);
+}
+
+/* Thin scrollbars for the rail and the panels' horizontal lists. */
+.hospital-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+/* Time of day slider: aurora fill up to the thumb. */
+.hospital-range {
+  appearance: none;
+  height: 24px;
+  background: transparent;
+  cursor: pointer;
+}
+.hospital-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--morph-400) 0 var(--fill), rgba(255, 255, 255, 0.16) var(--fill) 100%);
+}
+.hospital-range::-moz-range-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--morph-400) 0 var(--fill), rgba(255, 255, 255, 0.16) var(--fill) 100%);
+}
+.hospital-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6.5px;
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: 0 0 0 4px rgba(27, 163, 224, 0.35);
+}
+.hospital-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: 0 0 0 4px rgba(27, 163, 224, 0.35);
+}
+/* Construction sequence: the fill is the warm "fresh work" colour. */
+.hospital-range-warm::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, var(--amber-400) 0 var(--fill), rgba(255, 255, 255, 0.16) var(--fill) 100%);
+}
+.hospital-range-warm::-moz-range-track {
+  background: linear-gradient(90deg, var(--amber-400) 0 var(--fill), rgba(255, 255, 255, 0.16) var(--fill) 100%);
+}
+.hospital-range-warm::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(255, 181, 71, 0.35);
+}
+.hospital-range-warm::-moz-range-thumb {
+  box-shadow: 0 0 0 4px rgba(255, 181, 71, 0.35);
+}
+.hospital-range:focus-visible {
+  outline: 2px solid var(--morph-400);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+/* Department pins: a glowing dot on the facade; the name shows on hover / pick. */
+.hospital-pin {
+  --size: 26px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  transition: opacity 0.3s var(--ease-expo-out);
+  will-change: transform;
+}
+@media (max-width: 639px) {
+  .hospital-pin {
+    --size: 21px;
+  }
+  .hospital-pin-dot svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+.hospital-pin[data-state="off"] {
+  opacity: 0;
+  visibility: hidden;
+}
+[data-pins] .hospital-pin[data-state="on"] {
+  pointer-events: auto;
+}
+.hospital-pin[data-side="left"] {
+  flex-direction: row-reverse;
+  translate: calc(-100% + var(--size)) 0;
+}
+.hospital-pin-dot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  flex: none;
+  border: 2px solid var(--white);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 14px var(--accent);
+  color: var(--ink-950);
+}
+.hospital-pin-dot::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  animation: hospital-pin-pulse 2.2s var(--ease-expo-out) infinite;
+}
+@keyframes hospital-pin-pulse {
+  from {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+.hospital-pin-label {
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 999px;
+  background: rgba(7, 18, 25, 0.82);
+  backdrop-filter: blur(10px);
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 0.25s var(--ease-expo-out),
+    transform 0.25s var(--ease-expo-out);
+}
+.hospital-pin:hover .hospital-pin-label,
+.hospital-pin[data-active] .hospital-pin-label {
+  opacity: 1;
+  transform: none;
+}
+/* Patient journey stop labels, pinned on the route by the scene. */
+.hospital-jstop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 999px;
+  background: rgba(7, 18, 25, 0.84);
+  backdrop-filter: blur(10px);
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 500;
+  translate: -50% calc(-100% - 6px);
+  transition:
+    opacity 0.35s var(--ease-expo-out),
+    box-shadow 0.35s var(--ease-expo-out);
+  will-change: transform;
+}
+.hospital-jstop::after {
+  /* A short stem down to the stop. */
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: 6px;
+  background: var(--accent);
+}
+.hospital-jstop[data-state="off"] {
+  opacity: 0;
+  visibility: hidden;
+}
+.hospital-jstop[data-state="on"] {
+  opacity: 0.72;
+  pointer-events: auto;
+}
+.hospital-jstop[data-state="now"] {
+  pointer-events: auto;
+  border-color: var(--accent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.hospital-jstop-num {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--ink-950);
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  font-weight: 700;
+}
+/* MorphLab tools on an opened floor: a sweep along the running tool's button. */
+.hospital-tool-bar {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: hospital-tool-sweep 1.1s linear infinite;
+}
+@keyframes hospital-tool-sweep {
+  from {
+    background-position: -50% 0;
+  }
+  to {
+    background-position: 150% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hospital-tool-bar {
+    animation: none;
+    background-size: 100% 100%;
+  }
+}
+/* Smart Annotation tags, on clean rails with leaders (placed every frame). */
+.hospital-tag {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--cyan-300) 45%, transparent);
+  border-radius: 6px;
+  background: rgba(4, 9, 13, 0.86);
+  color: var(--white);
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  white-space: nowrap;
+  transition: opacity 0.25s ease;
+}
+.hospital-tag[data-state="off"] {
+  opacity: 0;
+  visibility: hidden;
+}
+.hospital-tag-code {
+  color: var(--cyan-300);
+  font-weight: 700;
+}
+.hospital-tag-level {
+  color: var(--amber-400);
+}
+/* Clinical layer labels: anchored above their point, edged in the layer's colour. */
+.hospital-clinical {
+  translate: -50% -100%;
+  border-color: color-mix(in srgb, var(--tone) 60%, transparent);
+}
+.hospital-clinical .hospital-tag-code {
+  color: var(--tone);
+}
+.hospital-tag[data-clash] {
+  border-color: color-mix(in srgb, var(--red-500) 70%, transparent);
+}
+.hospital-tag[data-clash] .hospital-tag-level {
+  color: var(--red-500);
+}
+.hospital-leader {
+  fill: none;
+  stroke: color-mix(in srgb, var(--cyan-300) 70%, transparent);
+  stroke-width: 1;
+}
+.hospital-leader[data-clash] {
+  stroke: var(--red-500);
+}
+/* Following the patient: the first-visit hint steps aside. */
+.hospital[data-journey] .hospital-hint {
+  display: none;
+}
+/* One department in focus: the rest step back. */
+[data-pins][data-focus] .hospital-pin[data-state="on"]:not([data-active]) {
+  opacity: 0.35;
+}
+.hospital-pin[data-active] {
+  z-index: 1;
+}
+.hospital-pin[data-active] .hospital-pin-dot {
+  scale: 1.25;
+}
+.hospital-pin-dot {
+  transition: scale 0.25s var(--ease-expo-out);
+}
+
+/* Header text stays legible over a bright daytime sky. */
+.hospital header p,
+.hospital header h1 {
+  text-shadow:
+    0 1px 2px rgba(4, 9, 13, 0.55),
+    0 0 18px rgba(4, 9, 13, 0.45);
+}
+
+/* Phones: a picked department's card replaces the list. */
+@media (max-width: 767px) {
+  .hospital[data-picked] [aria-labelledby="hospital-depts-title"] {
+    display: none;
+  }
+}
+
+/* Pointer tooltip over the building. */
+.hospital-tip {
+  opacity: 0;
+  transition: opacity 0.18s var(--ease-expo-out);
+  will-change: transform;
+}
+.hospital-tip[data-on] {
+  opacity: 1;
+}
+.hospital-tip[data-drag] {
+  opacity: 0;
+}
+.hospital-tip .glass {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* Guided tour: the caption card replaces the panels; pins and the hint step aside. */
+.hospital[data-touring] .hospital-panel,
+.hospital[data-touring] .hospital-hint,
+.hospital[data-touring] [data-pins] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.4s var(--ease-expo-out),
+    visibility 0s 0.4s;
+}
+.hospital-tour {
+  animation: hospital-panel-in 0.6s var(--ease-expo-out) both;
+}
+.hospital-tour-copy {
+  animation: hospital-tour-copy 0.7s var(--ease-expo-out) both;
+}
+@keyframes hospital-tour-copy {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.hospital-tour-bar {
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.hospital-tour-bar[data-state="done"] {
+  transform: scaleX(1);
+}
+.hospital-tour-bar[data-state="now"] {
+  animation: hospital-tour-bar linear both;
+}
+@keyframes hospital-tour-bar {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hospital-panel,
+  .hospital-hint,
+  .hospital-pin-dot::after,
+  .hospital-tour,
+  .hospital-tour-copy {
+    animation: none;
+  }
 }

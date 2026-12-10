@@ -1,13 +1,22 @@
 /**
  * The scroll journey (CLAUDE.md §5.3–5.4): hero → dive → exploded floors →
- * Level 1 → four plugin chapters. Every 3D value is a pure function of the
+ * Level 1 → seven plugin chapters. Every 3D value is a pure function of the
  * sections' scroll progress, so scrolling back up (or jumping by anchor)
  * always lands in the same state: no stored tweens, no jumps.
  */
 import { CAMERA, PLUGIN_CAMERA, type CameraPreset } from "./camera";
 import type { PluginId } from "./content";
 
-export const CHAPTER_ORDER: readonly PluginId[] = ["sprinkler", "hangers", "electrical", "annotation"];
+/** A project's order: the model from the CAD plan first, then the services, then the drawings and sheets. */
+export const CHAPTER_ORDER: readonly PluginId[] = [
+  "smartdesign",
+  "sprinkler",
+  "hangers",
+  "electrical",
+  "annotation",
+  "isometric",
+  "productivity",
+];
 
 /**
  * Pin lengths in viewport heights. Mobile gets shorter pins (PROMPTS.md Phase 5).
@@ -55,7 +64,7 @@ export const chapterDrift = (c: number) => clamp01(c) * 2 - 1;
 
 /**
  * Journey position j: 0 hero, 1 end of hero push-in, 2 exploded view,
- * 3 Level 1, 4..7 the plugin presets. Monotonic in scroll by construction.
+ * 3 Level 1, 4..10 the plugin presets. Monotonic in scroll by construction.
  */
 export function journeyPosition(hero: number, story: number, approaches: readonly number[]): number {
   return hero + storyCamera(story) + approaches.reduce((sum, a) => sum + clamp01(a), 0);
@@ -81,11 +90,20 @@ function widen(preset: CameraPreset, k: number): CameraPreset {
 }
 // Hangers are thin rods: their camera stays closest so each one reads as it lands.
 // Plan views (electrical, annotation) are fitted to the screen by the rig instead.
-const SCROLL_WIDEN: Partial<Record<PluginId, number>> = { sprinkler: 1.35, hangers: 0.98 };
+const SCROLL_WIDEN: Partial<Record<PluginId, number>> = { smartdesign: 1.07, sprinkler: 1.35, hangers: 0.98, isometric: 1.12, productivity: 1.16 };
 
 function chapterPreset(id: PluginId): CameraPreset {
   const preset: CameraPreset = PLUGIN_CAMERA[id];
   return preset.plan ? preset : widen(preset, SCROLL_WIDEN[id] ?? 1.3);
+}
+
+/**
+ * How present a staged chapter's scene is (stageFrame.presence) from the
+ * smoothed approaches of its own chapter and of the one after it.
+ */
+export function chapterPresence(approach: number, nextApproach: number): number {
+  const s = (t: number) => t * t * (3 - 2 * t);
+  return s(seg(approach, 0.2, 0.85)) * (1 - s(seg(nextApproach, 0.05, 0.6)));
 }
 
 /** Fixed keyframes from j = 2 on (j < 2 starts from the live hero orbit). */

@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { AdaptiveDpr, PerformanceMonitor, useProgress, View } from "@react-three/drei";
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
@@ -24,6 +24,9 @@ import {
 } from "three";
 import { CAMERA, CAMERA_FOV } from "@/lib/camera";
 import { Stage } from "./Stage";
+
+/** The /hospital scene: its own chunk, loaded only when that page opens. */
+const HospitalStage = lazy(() => import("./hospital/HospitalStage").then((m) => ({ default: m.HospitalStage })));
 
 /**
  * Render order inside the ONE persistent canvas (all useFrame priorities):
@@ -192,6 +195,10 @@ function FrameloopController({ active }: { active: boolean }) {
  * (compileAsync), so the first frame does not freeze the main thread and the
  * intro's progress keeps moving. The stage is not drawn until this resolves.
  *
+ * All in one call, on purpose: the GPU compiles a whole queue in parallel.
+ * Small batches a frame apart (tried) cut no main-thread time and pushed
+ * "stage ready" past the intro's wait limit, which skips the logo morph.
+ *
  * A program only matches if it was compiled for the same output: the
  * composer's render target on desktop (no tone mapping, linear), the screen on
  * phones (ACES, sRGB). Compile exactly that variant; extra ones would only
@@ -226,14 +233,26 @@ function shadowDepthVariants() {
  * A compiled program still asks the GPU process for every uniform location on
  * its first draw (synchronous round trips, ~10-30 ms per program). Do that a
  * few programs per frame ahead of time, so the first stage frame stays short.
+ * Only programs the GPU reports as linked (KHR_parallel_shader_compile, a
+ * non-blocking query): asking a program still linking blocks the main thread
+ * until the GPU process is done with it. A few frames on, ask anyway.
  */
+const WARM_PATIENCE = 30;
+/** three's WebGLProgram has isReady() (r15x+); @types/three does not declare it yet. */
+type ProgramWithStatus = NonNullable<WebGLRenderer["info"]["programs"]>[number] & { isReady(): boolean };
 function warmPrograms(gl: WebGLRenderer, live: () => boolean): Promise<void> {
-  const programs = [...(gl.info.programs ?? [])];
+  const programs = [...(gl.info.programs ?? [])] as ProgramWithStatus[];
+  let frames = 0;
   return new Promise((resolve) => {
     const step = () => {
       if (!live()) return resolve();
       const start = performance.now();
-      while (programs.length > 0 && performance.now() - start < 8) programs.pop()?.getUniforms();
+      const patient = frames++ < WARM_PATIENCE;
+      for (let i = programs.length - 1; i >= 0 && performance.now() - start < 8; i--) {
+        if (patient && !programs[i].isReady()) continue;
+        programs[i].getUniforms();
+        programs.splice(i, 1);
+      }
       if (programs.length > 0) requestAnimationFrame(step);
       else resolve();
     };
@@ -328,6 +347,7 @@ export function CanvasRoot() {
   const loopActive = useAppStore((s) => s.stageVisible || s.activeViews > 0);
   const setQuality = useAppStore((s) => s.setQuality);
   const setWebgl = useAppStore((s) => s.setWebgl);
+  const scene = useAppStore((s) => s.scene);
 
   const onFailed = useCallback(() => setWebgl("unsupported"), [setWebgl]);
 
@@ -379,7 +399,13 @@ export function CanvasRoot() {
 
         <FrameloopController active={loopActive} />
         <LoadReporter compiled={compiled} />
-        <Stage />
+        {scene === "hospital" ? (
+          <Suspense fallback={null}>
+            <HospitalStage />
+          </Suspense>
+        ) : (
+          <Stage />
+        )}
         <Precompile onDone={onCompiled} composer={!initialMobile} />
 
         {composer ? <Effects visible={drawStage} full={quality === "high"} /> : <PlainRender visible={drawStage} />}

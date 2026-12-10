@@ -44,7 +44,13 @@ export const CAMERA = {
 } as const satisfies Record<string, CameraPreset>;
 
 export const PLUGIN_CAMERA = {
+  // The whole floor from the south-east, high enough to read the CAD plan, low enough to see walls stand.
+  smartdesign: { position: [15, 35, 24.5], target: [-0.5, 4.4, -1.5], minDistance: 8, maxDistance: 80 },
   sprinkler: { position: [7, 16, 15], target: [-1.5, 7.2, 1.5], minDistance: 4, maxDistance: 40 },
+  // A true isometric direction (35.26° down, 45° round): the model reads like the drawing above it.
+  isometric: { position: [21, 33, 21], target: [-1, 10.5, -2], minDistance: 10, maxDistance: 80 },
+  // The sheet set floats above Level 1, the warnings below it.
+  productivity: { position: [16, 26, 33], target: [0, 10, -1], minDistance: 10, maxDistance: 80 },
   hangers: { position: [-1.2, 9.8, 4.8], target: [-5.5, 7.4, -1], minDistance: 4, maxDistance: 40 },
   // Wires and tags live in plan views in Revit: these two are shown as a drawing.
   electrical: PLAN_VIEW,
@@ -59,10 +65,13 @@ export const MODEL_CAMERA = {
 
 /** 3D hotspot positions (world space) for each plugin on Level 1. */
 export const HOTSPOTS = {
+  smartdesign: [-9, 8.3, 5],
   sprinkler: [-3, 8.35, 1.5],
   hangers: [-6.5, 8.55, -1.5],
   electrical: [4.5, 8.25, 5],
   annotation: [9, 8.6, -4],
+  isometric: [7, 8.45, 1.5],
+  productivity: [1.5, 8.6, -5.5],
 } as const satisfies Record<PluginId, Vec3>;
 
 /**

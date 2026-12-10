@@ -11,6 +11,7 @@ import {
   IDLE_RESET_MS,
   LEVEL_FADE,
   PREBUILD_SHARE,
+  PREREQS,
   TOUR_HOLD,
 } from "@/lib/explore";
 import { gsap } from "@/lib/gsap";
@@ -71,15 +72,13 @@ async function runBuild(id: PluginId) {
   const { mep } = stageFrame;
   store().patchExplore({ running: id });
   try {
-    if (id === "annotation") {
-      // Tags need elements to tag: quickly place whatever is not built yet.
-      for (const k of ["sprinkler", "electrical", "hangers"] as const) {
-        if (mep[k].current >= 1) continue;
-        gsap.killTweensOf(mep[k]);
-        const done = await tween(mep[k], { current: 1, duration: BUILD_DURATION[k] * PREBUILD_SHARE, ease: "none" });
-        if (!done) return;
-        store().markBuilt(k);
-      }
+    // Tags need elements to tag, an isometric needs its pipes: quickly place whatever is not built yet.
+    for (const k of PREREQS[id] ?? []) {
+      if (mep[k].current >= 1) continue;
+      gsap.killTweensOf(mep[k]);
+      const done = await tween(mep[k], { current: 1, duration: BUILD_DURATION[k] * PREBUILD_SHARE, ease: "none" });
+      if (!done) return;
+      store().markBuilt(k);
     }
     gsap.killTweensOf(mep[id]);
     mep[id].current = 0;

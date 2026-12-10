@@ -8,6 +8,7 @@ import {
   CHAPTER_ORDER,
   chapterBuild,
   chapterDrift,
+  chapterPresence,
   journeyPosition,
   storyExplode,
   storyLift,
@@ -16,6 +17,8 @@ import {
 } from "@/lib/journey";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
+
+const PRESENCE_KEYS = Object.keys(stageFrame.presence) as (keyof typeof stageFrame.presence)[];
 
 /** Smoothing on top of Lenis, so pinned scrubs feel weighted, not mechanical. */
 const DAMPING = 7;
@@ -31,7 +34,7 @@ export function ScrollDriver() {
   const isMobile = useIsMobile();
   const reduced = useReducedMotion();
   const visible = useAppStore((s) => s.stageVisible);
-  const smooth = useRef({ hero: 0, story: 0, approaches: [0, 0, 0, 0], chapters: [0, 0, 0, 0], live: false });
+  const smooth = useRef({ hero: 0, story: 0, approaches: CHAPTER_ORDER.map(() => 0), chapters: CHAPTER_ORDER.map(() => 0), live: false });
 
   // Coming back on screen (after the footer, or an anchor jump): snap, don't sweep.
   useEffect(() => {
@@ -59,6 +62,10 @@ export function ScrollDriver() {
     const xray = storyXray(s.story);
     stageFrame.xray.enter = xray.enter;
     stageFrame.xray.exit = xray.exit;
+    for (const key of PRESENCE_KEYS) {
+      const i = CHAPTER_ORDER.indexOf(key);
+      stageFrame.presence[key] = chapterPresence(s.approaches[i] ?? 0, s.approaches[i + 1] ?? 0);
+    }
     CHAPTER_ORDER.forEach((id, i) => {
       stageFrame.mep[id].current = chapterBuild(s.chapters[i]);
       // Reduced motion: the camera holds the preset itself.

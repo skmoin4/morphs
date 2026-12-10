@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { contact, footer, hero, site } from "@/lib/content";
 
 export function Footer() {
@@ -30,12 +31,16 @@ export function Footer() {
           <ul className="space-y-1">
             {footer.links.map((link) => (
               <li key={link.href}>
-                <a
-                  href={link.href}
-                  className="inline-flex min-h-11 items-center transition-colors hover:text-white"
-                >
-                  {link.label}
-                </a>
+                {/* Sections are anchors on this page; other pages go through the router (the canvas stays). */}
+                {link.href.startsWith("#") ? (
+                  <a href={link.href} className="inline-flex min-h-11 items-center transition-colors hover:text-white">
+                    {link.label}
+                  </a>
+                ) : (
+                  <Link href={link.href} className="inline-flex min-h-11 items-center transition-colors hover:text-white">
+                    {link.label}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

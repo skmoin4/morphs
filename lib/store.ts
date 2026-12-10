@@ -10,8 +10,18 @@ export type ExploreState = "exterior" | "floor" | "system";
 /** "low" is set by PerformanceMonitor on weak devices: no postprocessing, lower DPR. */
 export type Quality = "high" | "low";
 
+/** Which scene the one persistent canvas shows: the MorphLab building, or the /hospital explorer. */
+export type StageScene = "office" | "hospital";
+
+/** Routes that open on the hospital scene (read once, so the canvas never mounts the wrong one first). */
+const initialScene = (): StageScene =>
+  typeof window !== "undefined" && window.location.pathname.replace(/(\/index\.html|\.html|\/)$/, "").endsWith("/hospital")
+    ? "hospital"
+    : "office";
+
 interface AppState {
   quality: Quality;
+  scene: StageScene;
   /** Pointer is over a clickable 3D object (grows the custom cursor). */
   hover3d: boolean;
   /** The full-screen stage scene is on screen (hero, story, explore, kiosk). */
@@ -53,6 +63,7 @@ interface AppState {
   attract: boolean;
 
   setQuality: (quality: Quality) => void;
+  setScene: (scene: StageScene) => void;
   setHover3d: (hover: boolean) => void;
   changeStageUsers: (delta: 1 | -1) => void;
   openVideo: (id: PluginId) => void;
@@ -76,14 +87,18 @@ type ExplorePatch = Pick<
 >;
 
 export const NOTHING_BUILT: Record<PluginId, boolean> = {
+  smartdesign: false,
   sprinkler: false,
   hangers: false,
   electrical: false,
   annotation: false,
+  isometric: false,
+  productivity: false,
 };
 
 export const useAppStore = create<AppState>()((set) => ({
   quality: "high",
+  scene: initialScene(),
   hover3d: false,
   stageVisible: false,
   stageUsers: 0,
@@ -107,6 +122,7 @@ export const useAppStore = create<AppState>()((set) => ({
   attract: false,
 
   setQuality: (quality) => set({ quality }),
+  setScene: (scene) => set({ scene }),
   setHover3d: (hover3d) => set({ hover3d }),
   changeStageUsers: (delta) =>
     set((s) => {

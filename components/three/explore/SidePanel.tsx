@@ -8,6 +8,7 @@ import { isPlanPlugin } from "@/lib/plan";
 import { useAppStore } from "@/lib/store";
 import { PanelSchedule } from "@/components/ui/PanelSchedule";
 import { goFloor, nextPlugin, setPlanView } from "./ExploreController";
+import { PackageTools } from "@/components/ui/PackageTools";
 import { RunDialog } from "./RunDialog";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -92,6 +93,8 @@ export function SidePanel() {
           </li>
         ))}
       </ul>
+
+      {plugin.toolPackage && <PackageTools pkg={plugin.toolPackage} className="mt-2" />}
 
       {shown === "electrical" && (
         <ul aria-label={explore.system.phasesLabel} className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-steel-300">

@@ -130,9 +130,11 @@ export function Annotation({ progress }: MepBuildProps) {
     if (!g) return;
 
     // HTML labels are not occluded by the model: show them only while the floors above are lifted
-    // away, and not while the plan drawing is up (it has its own tags).
+    // away, and not while the plan drawing is up (it has its own tags), nor while the isometric
+    // or the sheet set floats over the model (they would draw over those drawings).
     const layer = layerRef.current;
-    const inModel = 1 - stageFrame.plan.sheet;
+    const { isometric, productivity } = stageFrame.presence;
+    const inModel = (1 - stageFrame.plan.sheet) * (1 - Math.max(isometric, productivity));
     if (layer) {
       const shown = MathUtils.smoothstep(stageFrame.lift, 0.55, 0.9) * inModel;
       const value = shown >= 1 ? "" : shown.toFixed(3);

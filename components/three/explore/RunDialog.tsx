@@ -29,7 +29,8 @@ export function RunDialog({ id }: { id: PluginId }) {
 
   useEffect(() => {
     let raf = 0;
-    let shown = "";
+    // null, not "": the first paint must always write, or the previous plugin's count would stay.
+    let shown: string | null = null;
     const paint = () => {
       const p = stageFrame.mep[id].current;
       if (bar.current) bar.current.style.transform = `scaleX(${running || built ? p : 0})`;

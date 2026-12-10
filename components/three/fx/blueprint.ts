@@ -220,6 +220,7 @@ const BLUEPRINT = "#1BA3E0";
 
 /** One channel per built system plus the building X-ray. */
 export const MORPH_CHANNELS = {
+  design: createChannel(BLUEPRINT, "#9BE4FF"),
   sprinkler: createChannel(BLUEPRINT, "#FF6A5E"),
   hangers: createChannel(BLUEPRINT, "#CFE3F0"),
   electrical: createChannel(BLUEPRINT, "#FFC56E"),

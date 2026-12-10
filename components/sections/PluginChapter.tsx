@@ -11,6 +11,7 @@ import { placedAt, type BuiltSystems } from "@/lib/mepSchedule";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/Button";
+import { PackageTools } from "@/components/ui/PackageTools";
 import { PanelSchedule } from "@/components/ui/PanelSchedule";
 import { enterExplore } from "@/components/three/explore/ExploreController";
 import { fadeScrimOnExit } from "./scrimExit";
@@ -197,6 +198,10 @@ export function PluginChapter({ id, index }: { id: PluginId; index: number }) {
               </li>
             ))}
           </ul>
+
+          {plugin.toolPackage && (
+            <PackageTools pkg={plugin.toolPackage} className="mt-2 [@media(max-height:700px)]:hidden" />
+          )}
 
           {/* Live DB-L1 schedule beside the drawing; only where the panel has the height for it. */}
           {id === "electrical" && <PanelSchedule className="mt-4 max-sm:hidden [@media(max-height:820px)]:hidden" />}
