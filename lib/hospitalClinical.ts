@@ -281,8 +281,18 @@ function intensiveCareFloor(ctx: FloorContext): Room[] {
 
 const emptyOutlets = (): Record<Gas, number> => ({ o2: 0, ma: 0, vac: 0, agss: 0 });
 
+/** Patient bays (outlet sets) in a room. */
+export const roomBays = (r: Room): number => BAYS[r.type] ?? 1;
+
+/** A room's outlets by gas: the rule's set times its bays. */
+export function roomOutlets(r: Room): Record<Gas, number> {
+  const out = emptyOutlets();
+  addOutlets(out, r);
+  return out;
+}
+
 function addOutlets(into: Record<Gas, number>, r: Room) {
-  const bays = BAYS[r.type] ?? 1;
+  const bays = roomBays(r);
   for (const g of GASES) into[g] += (RULES[r.type].outlets[g] ?? 0) * bays;
 }
 

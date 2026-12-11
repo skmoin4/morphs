@@ -67,6 +67,8 @@ interface HospitalState {
   toolFocus: ToolId | null;
   /** Clinical layer shown on the opened detailed floor (pressure, gas, power), or none. */
   layer: ClinicalLayer | null;
+  /** Room whose data sheet is open: index into clinicalLayout(level).rooms, or none. */
+  room: number | null;
   /** Structure tab: the section cuts. */
   cuts: Cuts;
   /** Structure tab: the construction sequence is playing (its progress is hospitalFrame.build). */
@@ -107,6 +109,8 @@ interface HospitalState {
   finishTool: (id: ToolId) => void;
   /** Shows a clinical layer (the same one again turns it off). */
   setLayer: (layer: ClinicalLayer | null) => void;
+  /** Opens a room's data sheet on the layered floor (null closes it). */
+  pickRoom: (room: number | null) => void;
   setCut: (axis: keyof Cuts, value: number) => void;
   /** Plays the construction sequence (from the start when it has finished). */
   playBuild: () => void;
@@ -135,6 +139,7 @@ const INITIAL = {
   toolQueue: [] as ToolId[],
   toolFocus: null as ToolId | null,
   layer: null as ClinicalLayer | null,
+  room: null as number | null,
   cuts: { section: 0, plan: 0 } as Cuts,
   building: false,
   attract: false,
@@ -167,6 +172,7 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
         // Any tab ends the journey.
         journey: null,
         layer: mode === "floors" ? s.layer : null,
+        room: mode === "floors" ? s.room : null,
       };
     }),
   openLevel: (level) =>
@@ -177,7 +183,7 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
       arrived: false,
       journey: null,
       // Another floor starts clean.
-      ...(level !== s.level ? { tools: {}, toolQueue: [], toolFocus: null, layer: null } : {}),
+      ...(level !== s.level ? { tools: {}, toolQueue: [], toolFocus: null, layer: null, room: null } : {}),
     })),
   pickDept: (dept) =>
     set(() => {
@@ -232,6 +238,7 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
       toolFocus: id,
       // The tool's work shows instead of a clinical layer.
       layer: null,
+      room: null,
       arrived: false,
       touched: true,
     }));
@@ -239,7 +246,7 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
   runAllTools: () => {
     const [first, ...rest] = TOOL_ORDER;
     for (const t of TOOL_ORDER) hospitalFrame.toolProgress[t] = 0;
-    set({ tools: { [first]: "running" }, toolQueue: rest, toolFocus: first, layer: null, arrived: false, touched: true });
+    set({ tools: { [first]: "running" }, toolQueue: rest, toolFocus: first, layer: null, room: null, arrived: false, touched: true });
   },
   finishTool: (id) =>
     set((s) => {
@@ -251,7 +258,13 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
         ...(next ? { toolFocus: next, arrived: false } : {}),
       };
     }),
-  setLayer: (layer) => set((s) => ({ layer: s.layer === layer ? null : layer, arrived: false, touched: true })),
+  setLayer: (layer) =>
+    set((s) => {
+      const next = s.layer === layer ? null : layer;
+      // The sheet stays open from one layer to the next; it closes with the layers.
+      return { layer: next, room: next ? s.room : null, arrived: false, touched: true };
+    }),
+  pickRoom: (room) => set((s) => (s.room === room ? s : { room, touched: true })),
   setCut: (axis, value) => set((s) => ({ cuts: { ...s.cuts, [axis]: value }, touched: true })),
   playBuild: () => {
     if (hospitalFrame.build >= 1) hospitalFrame.build = 0;
@@ -287,6 +300,8 @@ export const hospitalFrame = {
   build: 1,
   /** The sequence as the scene shows it right now (eased; the quantities follow it). */
   buildShown: 1,
+  /** The picked room's centre in world space while its volume shows (phones frame it above the sheet). */
+  pickedAt: null as [number, number, number] | null,
 };
 
 /** DOM nodes the 3D scene positions each frame (department pins). */

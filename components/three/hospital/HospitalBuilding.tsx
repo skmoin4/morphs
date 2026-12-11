@@ -173,7 +173,9 @@ function updateStoreys(parts: readonly LevelParts[], edges: LineBasicMaterial, e
     g.visible = shown && scene3d.fade[i] < 0.995 && skin > 0.005;
     g.position.y = p.level.elevation + scene3d.lift[i] + (1 - grow) * INTRO_DROP;
     g.scale.y = Math.max(0.001, grow);
-    HIT_ACTIVE[i] = g.visible && scene3d.fade[i] < 0.5 && grow >= 1 && skin > 0.5;
+    // A clinical layer on the opened floor: its rooms take the clicks (room data sheets), not the storey.
+    const roomsPickable = i === oi && state.layer !== null;
+    HIT_ACTIVE[i] = g.visible && scene3d.fade[i] < 0.5 && grow >= 1 && skin > 0.5 && !roomsPickable;
 
     const isOpen = i === oi;
     const solid = (1 - scene3d.fade[i]) * skin;

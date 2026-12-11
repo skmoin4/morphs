@@ -17,6 +17,8 @@ import {
   type ClinicalLayer,
   type ClinicalMark,
 } from "@/lib/hospitalClinical";
+import { useFinePointer } from "@/lib/hooks";
+import { roomSheets } from "@/lib/hospitalRooms";
 import { hospitalDom, useHospitalStore } from "@/lib/hospitalStore";
 
 const copy = hospital.clinical;
@@ -65,17 +67,52 @@ function Legend({ layer }: { layer: ClinicalLayer }) {
   );
 }
 
+/** Every room of the layered floor, for keyboards and screen readers as much as for the plan. */
+function RoomPicker({ id }: { id: LevelId }) {
+  const room = useHospitalStore((s) => s.room);
+  const pickRoom = useHospitalStore((s) => s.pickRoom);
+  const kiosk = useHospitalStore((s) => s.kiosk);
+  const fine = useFinePointer() && !kiosk;
+  const sheets = roomSheets(id);
+  const sheetCopy = hospital.roomSheet;
+  return (
+    <div className="mt-2 border-t border-white/8 pt-2 md:mt-3 md:pt-3">
+      {/* Phones: just the hint; the sheet opens from a tap on the plan. */}
+      <label className="flex flex-col gap-1.5 max-md:hidden">
+        <span className="font-mono text-[10px] tracking-[0.14em] text-cyan-300/90 uppercase">{sheetCopy.pick}</span>
+        <select
+          value={room ?? ""}
+          onChange={(e) => pickRoom(e.target.value === "" ? null : Number(e.target.value))}
+          className="min-h-10 w-full rounded-lg border border-white/12 bg-ink-900 px-3 text-[13px] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+        >
+          <option value="">{sheetCopy.pickNone}</option>
+          {sheets.map((s) => (
+            <option key={s.index} value={s.index}>
+              {s.code} · {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="text-xs text-steel-300 md:mt-1.5">{fine ? sheetCopy.hint.mouse : sheetCopy.hint.touch}
+        <span className="max-md:hidden">{sheetCopy.hint.list}</span>.
+      </p>
+    </div>
+  );
+}
+
 /** Clinical layers on the opened detailed floor: air pressure, medical gas, critical power. */
 export function ClinicalPanel() {
   const mode = useHospitalStore((s) => s.mode);
   const id = useHospitalStore((s) => s.level);
   const layer = useHospitalStore((s) => s.layer);
   const setLayer = useHospitalStore((s) => s.setLayer);
+  // Phones: an open room data sheet takes this panel's place.
+  const sheetOpen = useHospitalStore((s) => s.room !== null && s.layer !== null);
   if (mode !== "floors" || !id || !DETAILED_LEVELS.includes(id)) return null;
   return (
     <section
       aria-labelledby="hospital-clinical-title"
-      className={`hospital-panel glass absolute inset-x-3 rounded-2xl p-3 md:inset-x-6 md:right-auto md:w-[23rem] md:p-5 lg:left-8 ${ABOVE_NAV}`}
+      className={`hospital-panel glass absolute inset-x-3 rounded-2xl p-3 md:inset-x-6 md:right-auto md:w-[23rem] md:p-5 lg:left-8 ${ABOVE_NAV} ${sheetOpen ? "max-md:hidden" : ""}`}
     >
       <h2 id="hospital-clinical-title" className="font-display text-base font-semibold max-md:sr-only sm:text-lg">
         {copy.title}
@@ -106,6 +143,7 @@ export function ClinicalPanel() {
             {resultLine(id, layer)}
           </p>
           <p className="mt-2 font-mono text-[10px] tracking-[0.04em] text-steel-300/80 max-md:mt-1.5">{copy.note}</p>
+          <RoomPicker id={id} />
         </>
       )}
     </section>

@@ -18,6 +18,7 @@ import { LevelRail } from "./LevelRail";
 import { HoverTip } from "./HoverTip";
 import { DepartmentsPanel, MepPanel, OverviewCard } from "./Panels";
 import { Pins } from "./Pins";
+import { RoomSheet } from "./RoomSheet";
 import { StructurePanel } from "./Structure";
 import { TimeControl } from "./TimeControl";
 import { TourButton, TourCaption, useTourDriver } from "./Tour";
@@ -74,7 +75,8 @@ export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
         return;
       }
       if (e.key !== "Escape") return;
-      if (s.level && s.mode === "floors") s.openLevel(null);
+      if (s.room !== null) s.pickRoom(null);
+      else if (s.level && s.mode === "floors") s.openLevel(null);
       else if (s.dept) s.pickDept(null);
       else if (s.mode !== "overview") s.setMode("overview");
     };
@@ -180,6 +182,7 @@ export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
       <MepPanel />
       <StructurePanel />
       <ClinicalPanel />
+      <RoomSheet />
       <LevelRail />
       <InfoCard />
 

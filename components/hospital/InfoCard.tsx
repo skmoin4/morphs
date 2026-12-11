@@ -24,6 +24,8 @@ export function InfoCard() {
   const pickDept = useHospitalStore((s) => s.pickDept);
   // Phones: a clinical layer takes the floor, so the services and tools step aside in the card.
   const layered = useHospitalStore((s) => s.layer !== null);
+  // Larger screens: an open room data sheet takes this card's place (phones keep the slim card on top).
+  const sheetOpen = useHospitalStore((s) => s.room !== null && s.layer !== null);
   if (!id || (mode !== "floors" && mode !== "departments")) return null;
 
   const level = levelById(id);
@@ -39,7 +41,7 @@ export function InfoCard() {
     <aside
       aria-labelledby="hospital-info-title"
       aria-live="polite"
-      className={`hospital-panel glass hospital-scroll absolute z-10 rounded-2xl p-5 max-md:inset-x-3 max-md:top-20 max-md:p-4 md:top-24 md:max-h-[calc(100dvh-12rem)] md:w-80 md:overflow-y-auto ${opened ? "md:right-[8.5rem] lg:right-[9rem]" : "md:right-6 lg:right-8"}`}
+      className={`hospital-panel glass hospital-scroll absolute z-10 rounded-2xl p-5 max-md:inset-x-3 max-md:top-20 max-md:p-4 md:top-24 md:max-h-[calc(100dvh-12rem)] md:w-80 md:overflow-y-auto ${opened ? "md:right-[8.5rem] lg:right-[9rem]" : "md:right-6 lg:right-8"} ${sheetOpen ? "md:hidden" : ""}`}
     >
       <p className="font-mono text-[11px] tracking-[0.16em] text-steel-300 uppercase">{hospital.info.level}</p>
       <h2 id="hospital-info-title" className="mt-1 flex items-baseline gap-3">

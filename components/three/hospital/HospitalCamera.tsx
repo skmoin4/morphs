@@ -103,6 +103,27 @@ function viewOffset(width: number, height: number): [number, number] {
   return [right, bottom];
 }
 
+const picked = new Vector3();
+/** Phones: the level card's foot and the room sheet's top (RoomSheet.tsx PLACE: 9.25rem + 0.75rem up, 36dvh tall). */
+const PHONE_CARD_FOOT = 170;
+const phoneSheetTop = (height: number) => height - 160 - height * 0.36;
+
+/**
+ * Phones with a room data sheet open: the sheet covers the plan's lower half,
+ * so the scene shifts to put the picked room in the free strip above it.
+ * Worked out without the current offset, so it settles instead of chasing itself.
+ */
+function phonePickOffset(cam: PerspectiveCamera, width: number, height: number, offX: number, offY: number): [number, number] | null {
+  const at = hospitalFrame.pickedAt;
+  if (width >= 768 || !at || useHospitalStore.getState().room === null) return null;
+  picked.set(at[0], at[1], at[2]).project(cam);
+  if (picked.z > 1) return null;
+  const x = ((picked.x + 1) / 2) * width + offX;
+  const y = ((1 - picked.y) / 2) * height + offY;
+  const want = (PHONE_CARD_FOOT + phoneSheetTop(height)) / 2;
+  return [MathUtils.clamp(x - width / 2, -width * 0.3, width * 0.3), MathUtils.clamp(y - want, -height * 0.3, height * 0.35)];
+}
+
 /** How long a flight between two poses should take. */
 function flightSeconds(a: Pose, b: Pose): number {
   const travel =
@@ -379,7 +400,7 @@ export function HospitalCamera() {
       scene.fog.near = Math.min(pose.radius * 0.9, scene.fog.far * 0.45);
     }
 
-    const [ox, oy] = viewOffset(size.width, size.height);
+    const [ox, oy] = phonePickOffset(cam, size.width, size.height, s.offX, s.offY) ?? viewOffset(size.width, size.height);
     s.offX = instant ? ox : MathUtils.damp(s.offX, ox, OFFSET_DAMPING, dt);
     s.offY = instant ? oy : MathUtils.damp(s.offY, oy, OFFSET_DAMPING, dt);
     cam.setViewOffset(size.width, size.height, s.offX, s.offY, size.width, size.height);

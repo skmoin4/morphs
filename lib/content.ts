@@ -979,6 +979,91 @@ export const hospital = {
     // TODO(client): sample rules and an illustrative room layout until the engineer of record's values and the architectural model arrive.
     note: "Illustrative rooms on the real grid. Sample rules after ASHRAE 170 and NFPA 99.",
   },
+  /**
+   * Room data sheets on the layered detailed floors (lib/hospitalRooms.ts).
+   * TODO(client): sizes come from the illustrative room layout, air / gas /
+   * power from the sample rules; both change once the architectural model and
+   * the engineer of record's room data arrive.
+   */
+  roomSheet: {
+    eyebrow: "Room data sheet",
+    pick: "Room data sheet",
+    pickNone: "Pick a room",
+    // The list part is hidden on phones, which have no room list.
+    hint: { mouse: "Click a room on the plan", touch: "Tap a room on the plan", list: ", or pick one here" },
+    close: "Close sheet",
+    prev: "Previous room",
+    next: "Next room",
+    of: (n: number, total: number) => `${n} of ${total}`,
+    sections: { space: "Space", air: "Air", gas: "Medical gas", power: "Power" },
+    fields: {
+      area: "Area",
+      size: "Size",
+      height: "Clear height",
+      volume: "Volume",
+      pressure: "Pressure",
+      ach: "Air changes",
+      oa: "Outdoor air",
+      supply: "Supply air",
+      outdoor: "Outdoor air flow",
+      doors: "Doors",
+      bays: "Patient bays",
+      outlets: "Outlets",
+      zone: "Zone valve",
+      branch: "Branch",
+      ips: "Isolated power",
+    },
+    pressure: { 2: "Most positive (++)", 1: "Positive (+)", 0: "Neutral", [-1]: "Negative (−)" } as Record<number, string>,
+    /** Doors, and which way the air moves through them (clean to dirty). */
+    doors: (d: { total: number; out: number; in: number }) => {
+      if (d.total === 0) return "None";
+      const ways = [d.out ? `air out through ${d.out}` : "", d.in ? `air in through ${d.in}` : ""].filter(Boolean);
+      return `${d.total} · ${ways.length ? ways.join(", ") : "balanced"}`;
+    },
+    perHour: (n: number) => `${n} per hour`,
+    flow: (ls: number) => `${ls.toLocaleString("en-US")} L/s`,
+    notSet: "Not set",
+    none: "None",
+    ipsPanel: "Own panel outside the room",
+    source:
+      "Size from the illustrative layout on the real column grid. Air, gas and power from sample rules after ASHRAE 170 and NFPA 99; air flows worked out from the volume.",
+    download: { sheet: "Sheet (SVG)", schedule: "Floor schedule (CSV)", label: "Download" },
+    file: {
+      sheet: (code: string) => `${code}-room-data-sheet.svg`,
+      schedule: (level: string) => `${level}-room-schedule.csv`,
+    },
+    print: {
+      title: "ROOM DATA SHEET",
+      keyPlan: (level: string) => `Key plan, level ${level}`,
+      project: "Project",
+      level: "Level",
+      room: "Room",
+      date: "Date",
+      status: "Status",
+      statusValue: "Illustrative, sample rules",
+      footer: "Generated in the MorphLab hospital explorer",
+    },
+    schedule: [
+      "Code",
+      "Room",
+      "Type",
+      "Area m2",
+      "Clear height m",
+      "Volume m3",
+      "Pressure",
+      "Air changes /h",
+      "Outdoor air /h",
+      "Supply air L/s",
+      "Outdoor air L/s",
+      "O2",
+      "MA",
+      "VAC",
+      "AGSS",
+      "Zone valve",
+      "Branch",
+      "Isolated power",
+    ],
+  },
   previewTag: "Preview",
   /** Tooltip that follows the pointer over the building. */
   tip: {

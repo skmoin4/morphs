@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import {
   BoxGeometry,
   BufferGeometry,
   Color,
+  EdgesGeometry,
   Float32BufferAttribute,
+  InstancedMesh,
   LineBasicMaterial,
   MathUtils,
   Matrix4,
@@ -16,7 +18,8 @@ import {
   Vector3,
   type Camera,
   type Group,
-  type InstancedMesh,
+  type Intersection,
+  type Raycaster,
 } from "three";
 import { SLAB, type LevelId } from "@/lib/hospital";
 import {
@@ -33,8 +36,9 @@ import {
   type Room,
 } from "@/lib/hospitalClinical";
 import { floorContext } from "@/lib/hospitalPreview";
-import { hospitalDom, useHospitalStore } from "@/lib/hospitalStore";
+import { hospitalDom, hospitalFrame, useHospitalStore } from "@/lib/hospitalStore";
 import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
+import { isScenePointerTarget } from "@/lib/pointer";
 import { forceBlockers, isBlocked, tickBlockers } from "./overlay";
 
 /** Heights above the storey's floor, m. */
@@ -52,6 +56,10 @@ const OUTLET: Record<Gas, Color> = {
   agss: hdr("#b98cff", 2),
 };
 const NEUTRAL = new Color("#24313a");
+const WHITE = new Color("#ffffff");
+const PICKED = new Color(1.2, 2.6, 3.2);
+/** Pointer travel (px) above which a press is a drag, not a click. */
+const CLICK_SLOP = 6;
 
 /* ------------------------------------------------------------------ */
 /* Geometry built from the layout                                     */
@@ -248,6 +256,55 @@ function tileColor(layer: ClinicalLayer, r: Room, out: Color): Color {
   return out.set(BRANCH_COLOR[rule.branch]);
 }
 
+const paint = new Color();
+
+/** Tile colours: the layer's, lifted under the pointer and on the room whose sheet is open. */
+function paintTiles(
+  mesh: InstancedMesh | null,
+  rooms: readonly Room[],
+  layer: ClinicalLayer | null,
+  hover: number | null,
+  picked: number | null,
+) {
+  if (!mesh || !layer) return;
+  rooms.forEach((r, i) => {
+    tileColor(layer, r, paint);
+    if (i === picked) paint.lerp(WHITE, 0.45);
+    else if (i === hover) paint.lerp(WHITE, 0.25);
+    mesh.setColorAt(i, paint);
+  });
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+}
+
+/** The picked room's volume: floor to ceiling, just inside its walls. */
+function placeSelection(group: Group | null, room: Room | null, ceiling: number) {
+  if (!group || !room) return;
+  group.scale.set(Math.max(0.2, room.x1 - room.x0 - 0.16), ceiling - 0.1, Math.max(0.2, room.z1 - room.z0 - 0.16));
+  group.position.set((room.x0 + room.x1) / 2, SLAB + 0.05 + (ceiling - 0.1) / 2, (room.z0 + room.z1) / 2);
+}
+
+/** Rooms take the pointer only while a layer shows them (three's raycaster ignores `visible`). */
+function tileRaycast(this: InstancedMesh, raycaster: Raycaster, hits: Intersection[]) {
+  if (layerShown.k > 0.5) InstancedMesh.prototype.raycast.call(this, raycaster, hits);
+}
+
+const tileHover = { index: null as number | null };
+
+/** Edges of a unit box (the box itself is only needed to find them). */
+function boxEdges(): EdgesGeometry {
+  const box = new BoxGeometry(1, 1, 1);
+  const edges = new EdgesGeometry(box);
+  box.dispose();
+  return edges;
+}
+
+/** Leaving the floor: no room stays under the pointer. */
+function clearTileHover() {
+  if (tileHover.index === null) return;
+  tileHover.index = null;
+  document.body.style.cursor = "";
+}
+
 /* ------------------------------------------------------------------ */
 /* Per-frame                                                          */
 /* ------------------------------------------------------------------ */
@@ -268,7 +325,13 @@ function moveParticles(mesh: InstancedMesh, particles: readonly Particle[], t: n
 }
 
 function fadeMaterials(
-  mats: { tile: MeshBasicMaterial; edge: LineBasicMaterial; canopy: MeshBasicMaterial },
+  mats: {
+    tile: MeshBasicMaterial;
+    edge: LineBasicMaterial;
+    canopy: MeshBasicMaterial;
+    pickFill: MeshBasicMaterial;
+    pickEdge: LineBasicMaterial;
+  },
   flows: ShaderMaterial[],
   k: number,
   t: number,
@@ -276,10 +339,31 @@ function fadeMaterials(
   mats.tile.opacity = 0.42 * k;
   mats.edge.opacity = 0.55 * k;
   mats.canopy.opacity = 0.32 * k;
+  mats.pickFill.opacity = 0.09 * k;
+  // A slow breath on the picked room's outline.
+  mats.pickEdge.opacity = (0.7 + 0.3 * Math.sin(t * 2.4)) * k;
   for (const f of flows) {
     f.uniforms.uOpacity.value = k;
     f.uniforms.uTime.value = t;
   }
+}
+
+const pickWorld = new Vector3();
+
+/** Shows the picked room's volume and shares where it is (HospitalCamera frames it on phones). */
+function trackPick(group: Group | null, on: boolean) {
+  if (!group) return;
+  group.visible = on;
+  if (!on) {
+    hospitalFrame.pickedAt = null;
+    return;
+  }
+  group.getWorldPosition(pickWorld);
+  const at = hospitalFrame.pickedAt ?? [0, 0, 0];
+  at[0] = pickWorld.x;
+  at[1] = pickWorld.y;
+  at[2] = pickWorld.z;
+  hospitalFrame.pickedAt = at;
 }
 
 const anchor = new Vector3();
@@ -349,6 +433,8 @@ function Layers({ id, layout }: { id: LevelId; layout: ClinicalLayout }) {
       canopy: new MeshBasicMaterial({ color: CLEAN_AIR, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }),
       gasFlow: flowMaterial(hdr("#b98cff", 2.2)),
       powerFlow: flowMaterial(hdr("#ffb547", 2.4)),
+      pickFill: new MeshBasicMaterial({ color: PICKED, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }),
+      pickEdge: new LineBasicMaterial({ color: PICKED, transparent: true, opacity: 0, toneMapped: false }),
     }),
     [],
   );
@@ -359,6 +445,7 @@ function Layers({ id, layout }: { id: LevelId; layout: ClinicalLayout }) {
       outline: outlineGeometry(layout.rooms),
       gas: flowGeometry(gasLines(layout), LINE_Y),
       power: flowGeometry(powerLines(layout), LINE_Y + 0.02),
+      pickEdges: boxEdges(),
     }),
     [layout],
   );
@@ -369,6 +456,7 @@ function Layers({ id, layout }: { id: LevelId; layout: ClinicalLayout }) {
     },
     [mats, geo],
   );
+  useEffect(() => clearTileHover, []);
   const particles = useMemo(() => airParticles(layout, ceiling), [layout, ceiling]);
   const dots = useMemo(() => outletDots(layout), [layout]);
   const ors = useMemo(() => layout.rooms.filter((r) => r.type === "or"), [layout]);
@@ -383,6 +471,8 @@ function Layers({ id, layout }: { id: LevelId; layout: ClinicalLayout }) {
   const pressureGroup = useRef<Group>(null);
   const gasGroup = useRef<Group>(null);
   const powerGroup = useRef<Group>(null);
+  const pick = useRef<Group>(null);
+  const room = useHospitalStore((s) => s.room);
 
   // Static instances, laid out once.
   useLayoutEffect(() => {
@@ -439,15 +529,32 @@ function Layers({ id, layout }: { id: LevelId; layout: ClinicalLayout }) {
     }
   }, [layout, ors, dots, particles, ceiling]);
 
-  // Tile colours follow the layer.
+  // Tile colours follow the layer and the picked room; the picked room's volume lights up.
   useLayoutEffect(() => {
-    const t = tiles.current;
-    if (!t || !layer) return;
-    const c = new Color();
-    layout.rooms.forEach((r, i) => t.setColorAt(i, tileColor(layer, r, c)));
-    if (t.instanceColor) t.instanceColor.needsUpdate = true;
+    paintTiles(tiles.current, layout.rooms, layer, tileHover.index, room);
+    placeSelection(pick.current, room === null ? null : (layout.rooms[room] ?? null), ceiling);
     forceBlockers();
-  }, [layer, layout]);
+  }, [layer, layout, room, ceiling]);
+
+  // A room on the plan opens its data sheet (RoomSheet.tsx); the same room again closes it.
+  const hover = (index: number | null) => {
+    if (tileHover.index === index) return;
+    tileHover.index = index;
+    const s = useHospitalStore.getState();
+    paintTiles(tiles.current, layout.rooms, s.layer, index, s.room);
+    document.body.style.cursor = index === null ? "" : "pointer";
+  };
+  const onTileMove = (e: ThreeEvent<PointerEvent>) => {
+    if (!isScenePointerTarget(e.nativeEvent) || e.instanceId === undefined) return;
+    e.stopPropagation();
+    hover(e.instanceId);
+  };
+  const onTileClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!isScenePointerTarget(e.nativeEvent) || e.delta > CLICK_SLOP || e.instanceId === undefined) return;
+    e.stopPropagation();
+    const s = useHospitalStore.getState();
+    s.pickRoom(s.room === e.instanceId ? null : e.instanceId);
+  };
 
   useFrame(({ camera, size }, rawDelta) => {
     const dt = Math.min(rawDelta, 0.1);
@@ -461,6 +568,7 @@ function Layers({ id, layout }: { id: LevelId; layout: ClinicalLayout }) {
     if (pressureGroup.current) pressureGroup.current.visible = current === "pressure";
     if (gasGroup.current) gasGroup.current.visible = current === "gas";
     if (powerGroup.current) powerGroup.current.visible = current === "power";
+    trackPick(pick.current, useHospitalStore.getState().room !== null);
     fadeMaterials(mats, [mats.gasFlow, mats.powerFlow], k, layerShown.clock);
     if (current === "pressure" && air.current) moveParticles(air.current, particles, layerShown.clock, k);
     placeLabels(id, current, k, camera, size.width, size.height);
@@ -468,7 +576,20 @@ function Layers({ id, layout }: { id: LevelId; layout: ClinicalLayout }) {
 
   return (
     <group ref={root} name="clinical-layers" visible={false}>
-      <instancedMesh ref={tiles} args={[geo.box, mats.tile, layout.rooms.length]} renderOrder={3} frustumCulled={false} />
+      <instancedMesh
+        ref={tiles}
+        args={[geo.box, mats.tile, layout.rooms.length]}
+        renderOrder={3}
+        frustumCulled={false}
+        raycast={tileRaycast}
+        onPointerMove={onTileMove}
+        onPointerOut={() => hover(null)}
+        onClick={onTileClick}
+      />
+      <group ref={pick} visible={false}>
+        <mesh geometry={geo.box} material={mats.pickFill} renderOrder={6} />
+        <lineSegments geometry={geo.pickEdges} material={mats.pickEdge} renderOrder={6} />
+      </group>
       <lineSegments geometry={geo.outline} material={mats.edge} renderOrder={4} />
       <group ref={pressureGroup}>
         <instancedMesh ref={air} args={[geo.dot, mats.bright, Math.max(1, particles.length)]} frustumCulled={false} />
