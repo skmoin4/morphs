@@ -94,6 +94,8 @@ We have not added testimonials, client logos, awards or performance numbers (suc
   - _Today:_ the site shows "To be announced" for all three.
 - [ ] **The screen on the stand**: size, landscape or portrait, touch or not, and the PC it runs on (Windows version, graphics card if known).
   - The kiosk mode supports both landscape TVs and portrait touch screens. We would like to test it on similar hardware before the show.
+  - The graphics card matters most for the hospital kiosk: it runs smoothly (60 frames a second) on a laptop with a dedicated graphics card, and noticeably slower on basic built-in graphics.
+- [ ] **Which kiosk on the stand**: there are now two, the MorphLab building with the plugins (`/kiosk/`) and the hospital explorer (`/kiosk/hospital/`). One screen each, or one of them?
 - [ ] **Booking demo slots**: should "Book a demo slot" go to the same contact form, or to a calendar link (for example Calendly)?
 
 ## 7. Demo request form (where enquiries go)

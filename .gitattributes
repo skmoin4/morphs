@@ -1,0 +1,24 @@
+# Text files always check out with LF, on every OS and git setting.
+# (A CRLF globals.css makes the Tailwind/Turbopack loader drop every rule
+# after the first multi-line value, so the hospital page loses its styles.)
+* text=auto eol=lf
+
+# Windows batch files need CRLF to run reliably (the kiosk launcher).
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets: never touched.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.glb binary
+*.ktx2 binary
+*.mp4 binary
+*.webm binary
+*.zip binary
+*.pdf binary
+*.woff binary
+*.woff2 binary

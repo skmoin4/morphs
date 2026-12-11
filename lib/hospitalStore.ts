@@ -71,6 +71,10 @@ interface HospitalState {
   cuts: Cuts;
   /** Structure tab: the construction sequence is playing (its progress is hospitalFrame.build). */
   building: boolean;
+  /** Running as the exhibition kiosk (/kiosk/hospital): no exit, idle goes to the attract loop. */
+  kiosk: boolean;
+  /** Kiosk attract loop: the tour plays under a "touch to explore" layer. */
+  attract: boolean;
 
   setMode: (mode: HospitalMode) => void;
   openLevel: (level: LevelId | null) => void;
@@ -84,6 +88,9 @@ interface HospitalState {
   setRegion: (el: HTMLElement | null) => void;
   setSceneReady: (ready: boolean) => void;
   reset: () => void;
+  setKiosk: (kiosk: boolean) => void;
+  /** Kiosk: back to the whole building, then the tour plays as the attract loop. */
+  startAttract: () => void;
   startTour: () => void;
   stopTour: () => void;
   setTourStop: (index: number, preset: { key: string; preset: HospitalPreset } | null) => void;
@@ -130,6 +137,7 @@ const INITIAL = {
   layer: null as ClinicalLayer | null,
   cuts: { section: 0, plan: 0 } as Cuts,
   building: false,
+  attract: false,
 };
 
 /** The sequence plays by itself the first time the structure tab opens. */
@@ -139,6 +147,7 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
   ...INITIAL,
   region: null,
   sceneReady: false,
+  kiosk: false,
 
   setMode: (mode) =>
     set((s) => {
@@ -189,8 +198,16 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
     hospitalFrame.build = 1;
     set({ ...INITIAL });
   },
+  setKiosk: (kiosk) => set({ kiosk }),
+  startAttract: () => {
+    buildSeen = false;
+    hospitalFrame.build = 1;
+    set({ ...INITIAL, attract: true, tour: 0, touched: true });
+  },
   startTour: () => set({ tour: 0, touched: true, hoverLevel: null, hoverDept: null }),
-  stopTour: () => set((s) => (s.tour === null && !s.tourPreset ? s : { tour: null, tourPreset: null })),
+  // Ends the kiosk attract loop too: the tour is what plays under it.
+  stopTour: () =>
+    set((s) => (s.tour === null && !s.tourPreset && !s.attract ? s : { tour: null, tourPreset: null, attract: false })),
   setTourStop: (tour, tourPreset) => set({ tour, tourPreset }),
   startJourney: (step = 0) =>
     set({

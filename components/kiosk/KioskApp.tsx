@@ -8,16 +8,12 @@ import { ExploreOverlay } from "@/components/three/explore/ExploreOverlay";
 import { enterExplore, startAttract } from "@/components/three/explore/ExploreController";
 import { VideoModal } from "@/components/ui/VideoModal";
 import { AttractScreen } from "./AttractScreen";
-
-/** A lost GPU context that three does not restore by then reloads the page. */
-const CONTEXT_RELOAD_MS = 4000;
-/** Long runs reload once (in the attract loop, when nobody is using it) to start fresh. */
-const FRESH_START_MS = 6 * 60 * 60 * 1000;
+import { useKioskShell } from "./useKioskShell";
 
 /**
  * Exhibition kiosk (CLAUDE.md §5 "/kiosk"): the explorer only, full screen,
- * starting in the attract loop. Built to run unattended all day on the stand
- * PC: screen kept awake, no context menu or zoom, GPU loss recovered.
+ * starting in the attract loop. The stand-PC shell (wake lock, no zoom, GPU
+ * loss recovery) is shared with the hospital kiosk: useKioskShell.
  */
 export function KioskApp() {
   const webgl = useAppStore((s) => s.webgl);
@@ -28,53 +24,15 @@ export function KioskApp() {
   const changeStageUsers = useAppStore((s) => s.changeStageUsers);
   const started = useRef(false);
 
+  useKioskShell(attract);
+
   // Kiosk mode on: the stage renders behind the start-up screen while it compiles.
   useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.kiosk = "";
     setKiosk(true);
     changeStageUsers(1);
-
-    const block = (e: Event) => e.preventDefault();
-    // Ctrl + wheel is browser zoom (and touchpad pinch); the explorer zooms the camera itself.
-    const noZoom = (e: WheelEvent) => {
-      if (e.ctrlKey) e.preventDefault();
-    };
-    window.addEventListener("contextmenu", block);
-    window.addEventListener("wheel", noZoom, { passive: false });
-
-    let lock: WakeLockSentinel | null = null;
-    const keepAwake = () => {
-      if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
-      navigator.wakeLock
-        .request("screen")
-        .then((sentinel) => (lock = sentinel))
-        .catch(() => undefined);
-    };
-    keepAwake();
-    document.addEventListener("visibilitychange", keepAwake);
-
-    // webglcontextlost does not bubble: listen in the capture phase.
-    let reload = 0;
-    const lost = () => {
-      window.clearTimeout(reload);
-      reload = window.setTimeout(() => window.location.reload(), CONTEXT_RELOAD_MS);
-    };
-    const restored = () => window.clearTimeout(reload);
-    window.addEventListener("webglcontextlost", lost, true);
-    window.addEventListener("webglcontextrestored", restored, true);
-
     return () => {
-      delete root.dataset.kiosk;
       setKiosk(false);
       changeStageUsers(-1);
-      window.removeEventListener("contextmenu", block);
-      window.removeEventListener("wheel", noZoom);
-      document.removeEventListener("visibilitychange", keepAwake);
-      void lock?.release().catch(() => undefined);
-      window.clearTimeout(reload);
-      window.removeEventListener("webglcontextlost", lost, true);
-      window.removeEventListener("webglcontextrestored", restored, true);
     };
   }, [setKiosk, changeStageUsers]);
 
@@ -85,16 +43,6 @@ export function KioskApp() {
     enterExplore("exterior");
     startAttract();
   }, [webgl, stageReady]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (!attract) {
-      delete root.dataset.attract;
-      return;
-    }
-    root.dataset.attract = "";
-    if (performance.now() > FRESH_START_MS) window.location.reload();
-  }, [attract]);
 
   const unsupported = webgl === "unsupported";
   const loading = !unsupported && !open;

@@ -11,7 +11,8 @@ const IDLE_MS = 60_000;
 /**
  * Runs the guided tour: applies each stop, moves on when its time is up,
  * loops. Any input elsewhere on the page stops it (see HospitalApp). Also
- * starts it after a quiet minute.
+ * starts it after a quiet minute (the kiosk resets to the building and shows
+ * its attract layer).
  */
 export function useTourDriver() {
   const tour = useHospitalStore((s) => s.tour);
@@ -38,7 +39,10 @@ export function useTourDriver() {
     events.forEach((e) => window.addEventListener(e, seen, { passive: true }));
     const id = window.setInterval(() => {
       const s = useHospitalStore.getState();
-      if (s.tour === null && s.sceneReady && performance.now() - last > IDLE_MS) s.startTour();
+      if (s.tour !== null || !s.sceneReady || performance.now() - last <= IDLE_MS) return;
+      // The kiosk goes back to the whole building first (CLAUDE.md §5 idle reset).
+      if (s.kiosk) s.startAttract();
+      else s.startTour();
     }, 2000);
     return () => {
       events.forEach((e) => window.removeEventListener(e, seen));

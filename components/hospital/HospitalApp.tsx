@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { hospital, site } from "@/lib/content";
+import { hospital, hospitalStills, site } from "@/lib/content";
 import { useFinePointer } from "@/lib/hooks";
 import { useHospitalStore } from "@/lib/hospitalStore";
 import { JOURNEY } from "@/lib/hospitalJourney";
@@ -11,6 +11,7 @@ import { useAppStore } from "@/lib/store";
 import { BottomNav } from "./BottomNav";
 import { ClinicalLabels, ClinicalPanel } from "./Clinical";
 import { InfoCard } from "./InfoCard";
+import { HospitalKiosk } from "./Kiosk";
 import { JourneyCaption, JourneyLabels, useJourneyDriver } from "./Journey";
 import { ToolTags } from "./Tools";
 import { LevelRail } from "./LevelRail";
@@ -24,9 +25,10 @@ import { TourButton, TourCaption, useTourDriver } from "./Tour";
 /**
  * /hospital: full-screen explorer over the persistent canvas. Swaps the
  * canvas to the hospital scene while mounted, owns the orbit region, the
- * panels and Esc (close floor → overview).
+ * panels and Esc (close floor → overview). `kiosk` runs it on the exhibition
+ * stand (/kiosk/hospital): attract loop, touch only, nowhere to exit to.
  */
-export function HospitalApp() {
+export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
   const setScene = useAppStore((s) => s.setScene);
   const changeStageUsers = useAppStore((s) => s.changeStageUsers);
   const webgl = useAppStore((s) => s.webgl);
@@ -36,7 +38,8 @@ export function HospitalApp() {
   const touched = useHospitalStore((s) => s.touched);
   const setRegion = useHospitalStore((s) => s.setRegion);
   const touring = useHospitalStore((s) => s.tour !== null);
-  const fine = useFinePointer();
+  // The kiosk is a touch screen, even when its overlay reports a mouse.
+  const fine = useFinePointer() && !kiosk;
   const journey = useHospitalStore((s) => s.journey !== null);
   useTourDriver();
   useJourneyDriver();
@@ -95,6 +98,13 @@ export function HospitalApp() {
         if (s.tour !== null && !(e.target instanceof Element && e.target.closest("[data-tour-keep]"))) s.stopTour();
       }}
     >
+      {/* No WebGL (CLAUDE.md §7): a still of the hospital takes the model's place. */}
+      {unsupported && (
+        <div aria-hidden className="absolute inset-0">
+          <Image src={hospitalStills.landscape} alt="" fill sizes="100vw" className="object-cover portrait:hidden" />
+          <Image src={hospitalStills.portrait} alt="" fill sizes="100vw" className="object-cover object-top landscape:hidden" />
+        </div>
+      )}
       {/* Takes orbit drags and storey clicks (the canvas raycasts through it). */}
       <div ref={setRegion} data-3d-region className="absolute inset-0 touch-none" />
       <div className="hospital-scrim pointer-events-none absolute inset-0" aria-hidden />
@@ -108,20 +118,33 @@ export function HospitalApp() {
       <header className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-4 px-4 pt-4 sm:px-6 sm:pt-5 lg:px-8">
         {/* Scene labels keep clear of the title block. */}
         <div data-label-blocker className="pointer-events-auto flex min-w-0 flex-col gap-3">
-          <Link
-            href="/"
-            className="group inline-flex items-center gap-3 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-morph-400"
-            aria-label={hospital.backToSite}
-          >
-            <Image
-              src={site.logo.src}
-              alt={site.logo.alt}
-              width={site.logo.width}
-              height={site.logo.height}
-              priority
-              className="h-7 w-auto sm:h-9"
-            />
-          </Link>
+          {kiosk ? (
+            <span className="inline-flex">
+              <Image
+                src={site.logo.src}
+                alt={site.logo.alt}
+                width={site.logo.width}
+                height={site.logo.height}
+                priority
+                className="h-7 w-auto sm:h-9"
+              />
+            </span>
+          ) : (
+            <Link
+              href="/"
+              className="group inline-flex items-center gap-3 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-morph-400"
+              aria-label={hospital.backToSite}
+            >
+              <Image
+                src={site.logo.src}
+                alt={site.logo.alt}
+                width={site.logo.width}
+                height={site.logo.height}
+                priority
+                className="h-7 w-auto sm:h-9"
+              />
+            </Link>
+          )}
           <div>
             <p className="hidden font-mono text-[11px] tracking-[0.18em] text-cyan-300 uppercase sm:block">
               {hospital.eyebrow}
@@ -143,10 +166,13 @@ export function HospitalApp() {
             </p>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-start">
-          <TimeControl />
-          <TourButton />
-        </div>
+        {/* Time of day and the tour only mean something with the 3D model. */}
+        {!unsupported && (
+          <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-start">
+            <TimeControl />
+            <TourButton />
+          </div>
+        )}
       </header>
 
       <OverviewCard />
@@ -168,13 +194,14 @@ export function HospitalApp() {
 
       <TourCaption />
       <JourneyCaption />
-      <HoverTip />
+      {!kiosk && <HoverTip />}
       <BottomNav />
+      {kiosk && <HospitalKiosk />}
 
       {unsupported && (
         <div
           role="alert"
-          className="glass absolute top-24 left-1/2 w-[min(92vw,30rem)] -translate-x-1/2 rounded-2xl p-5 text-center sm:top-32"
+          className="glass absolute top-24 left-1/2 w-[min(92vw,30rem)] -translate-x-1/2 rounded-2xl p-5 text-center sm:top-5 sm:right-6 sm:left-auto sm:w-[26rem] sm:translate-x-0 sm:text-left lg:right-8"
         >
           <p className="font-display text-lg font-semibold">{hospital.unsupported.title}</p>
           <p className="mt-2 text-sm text-steel-300">{hospital.unsupported.body}</p>

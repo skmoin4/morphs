@@ -123,6 +123,12 @@ export const stills = {
   level1: { landscape: "/stills/level1-landscape.webp", portrait: "/stills/level1-portrait.webp" },
 } as const;
 
+/** No-WebGL still of the hospital at dusk, rendered from the /hospital scene. */
+export const hospitalStills = {
+  landscape: "/stills/hospital-landscape.webp",
+  portrait: "/stills/hospital-portrait.webp",
+} as const;
+
 /** Logo-morph intro (preloader). */
 export const intro = {
   status: "Assembling the building",
@@ -535,6 +541,12 @@ export const kiosk = {
   unsupported: {
     title: "This screen cannot show the 3D building",
     body: "WebGL is turned off or not available on this computer. Turn on hardware acceleration in the browser settings, then restart the kiosk.",
+  },
+  /** /kiosk/hospital: the hospital explorer on the stand. */
+  hospital: {
+    title: "MorphLab | Hospital kiosk",
+    attractSub: "Healthcare BIM, level by level",
+    attractLabel: "Start exploring the hospital",
   },
 } as const;
 

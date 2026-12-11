@@ -2,16 +2,22 @@
 rem MorphLab exhibition kiosk: serves out/ locally and opens it full screen.
 rem Needs Node.js and a finished `npm run build:kiosk`. No internet needed.
 rem Close the kiosk with Alt+F4, then close the server window.
+rem   start-kiosk.bat            the MorphLab building (/kiosk/)
+rem   start-kiosk.bat hospital   the hospital explorer (/kiosk/hospital/)
 
 cd /d "%~dp0.."
 
-if not exist "out\kiosk\index.html" (
-  echo out\kiosk\index.html not found. Run "npm run build:kiosk" first.
+set "PAGE=kiosk"
+if /i "%~1"=="hospital" set "PAGE=kiosk\hospital"
+
+if not exist "out\%PAGE%\index.html" (
+  echo out\%PAGE%\index.html not found. Run "npm run build:kiosk" first.
   pause
   exit /b 1
 )
 
 set "URL=http://127.0.0.1:4173/kiosk/"
+if /i "%~1"=="hospital" set "URL=http://127.0.0.1:4173/kiosk/hospital/"
 
 start "MorphLab kiosk server" /min node scripts\serve-kiosk.mjs
 rem Give the server a moment to start listening.

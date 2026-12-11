@@ -1643,3 +1643,56 @@ html[data-hospital] body {
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------------
+   Hospital kiosk (/kiosk/hospital, components/hospital/Kiosk.tsx)
+   ------------------------------------------------------------------ */
+/* The tour caption owns the bottom left: the prompt sits bottom right. */
+.hospital-attract .attract-prompt {
+  left: auto;
+  right: 2.5rem;
+  transform: none;
+  animation-name: hospital-attract-float;
+}
+@keyframes hospital-attract-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+/* Portrait screens: the caption spans the bottom, so the prompt rides above it. */
+@media (orientation: portrait) {
+  .hospital-attract .attract-prompt {
+    right: 50%;
+    bottom: calc(env(safe-area-inset-bottom) + 15rem);
+    transform: translateX(50%);
+    animation-name: hospital-attract-float-centre;
+  }
+  @keyframes hospital-attract-float-centre {
+    50% {
+      transform: translate(50%, -6px);
+    }
+  }
+}
+/* Attract loop: the tour talks; the visitor's controls wait for a touch. */
+html[data-attract] .hospital :is(nav, header > :last-child) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.6s var(--ease-expo-out),
+    visibility 0s 0.6s;
+}
+html[data-attract] .hospital .hospital-tour {
+  bottom: 2.5rem;
+}
+@media (orientation: portrait) {
+  html[data-attract] .hospital .hospital-tour {
+    bottom: calc(env(safe-area-inset-bottom) + 1.5rem);
+  }
+}
+/* Touch targets: 56px minimum (CLAUDE.md §5). */
+html[data-kiosk] .hospital button {
+  min-height: 56px;
+}
+html[data-kiosk] .hospital input[type="range"] {
+  min-height: 56px;
+}

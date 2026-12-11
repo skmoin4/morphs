@@ -86,6 +86,23 @@ interface LevelNode {
   baseY: number;
 }
 
+/**
+ * Opacity, depth writes while mostly solid, and transparency only while it
+ * fades. A transparent double-sided material makes three draw each mesh
+ * twice and re-check its program both times, every frame (117 materials in
+ * the x-ray); solid, it is one ordinary opaque draw. The switch recompiles
+ * nothing after the first time: both variants stay cached.
+ */
+function setFade(m: MeshStandardMaterial, opacity: number) {
+  m.opacity = opacity;
+  m.depthWrite = opacity > 0.6;
+  const transparent = opacity < 0.999;
+  if (m.transparent !== transparent) {
+    m.transparent = transparent;
+    m.needsUpdate = true;
+  }
+}
+
 function makeMaterial(category: Category, sweep: Plane): MeshStandardMaterial {
   const m = new MeshStandardMaterial({
     color: COLOUR[category],
@@ -249,8 +266,7 @@ function updateStructure(levels: readonly LevelNode[], pieces: readonly Piece[],
     const glowTarget = k > 0 && k < 1 ? Math.min(1, (1 - k) * 3) : 0;
     p.glow = instant ? glowTarget : MathUtils.damp(p.glow, glowTarget, 6, dt);
     const m = p.material;
-    m.opacity = shown;
-    m.depthWrite = shown > 0.6;
+    setFade(m, shown);
     m.emissive.copy(emissiveBase).lerp(POUR, p.glow);
     m.emissiveIntensity = glowBase + p.glow * 1.5;
   }

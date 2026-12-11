@@ -27,12 +27,19 @@ visitor's GPU has to build it on load. Its light panels (sky bands, moon, city g
 npm run bake:env   # open the printed URL in Chrome: the page renders the map and saves the PNG
 ```
 
-## Exhibition kiosk (`/kiosk`)
+## Exhibition kiosk (`/kiosk`, `/kiosk/hospital`)
 
-A full-screen version of the 3D explorer for the touch screen / TV on the stand:
+Two full-screen kiosks for the touch screen / TV on the stand, built into the same offline export:
 
-- Opens straight into an **attract loop**: an auto tour (building, Level 1, each plugin) under a "Touch to explore" prompt.
-- The first touch only wakes it. The visitor then explores freely; after **60 s without input** it goes back to the attract loop (any open demo video closes).
+| Kiosk | URL | Attract loop |
+|---|---|---|
+| MorphLab building | `/kiosk/` | building, Level 1, each plugin |
+| Hospital explorer | `/kiosk/hospital/` | the hospital's guided tour (night, arrivals, helipad, patient journey, theatres, ICU, floors, MEP, day) |
+
+Both behave the same way:
+
+- Opens straight into an **attract loop**: an auto tour under a "Touch to explore" prompt.
+- The first touch only wakes it. The visitor then explores freely; after **60 s without input** it resets to the whole building and goes back to the attract loop (any open demo video closes).
 - No site sections and no Exit button. The cursor is hidden, touch targets are at least 56 px, and page zoom and the context menu are blocked. The screen is kept awake.
 - If the GPU context is lost, the page reloads itself. After 6 hours it also reloads once, during the attract loop, so it starts fresh.
 
@@ -51,10 +58,10 @@ Fonts are downloaded and bundled at build time, so the result needs **no interne
 
 You need [Node.js](https://nodejs.org) 20+ installed. No `npm install` is needed to serve.
 
-**Windows (one click):** double-click `scripts\start-kiosk.bat`. It:
+**Windows (one click):** double-click `scripts\start-kiosk.bat` (MorphLab building) or `scripts\start-kiosk-hospital.bat` (hospital explorer). It:
 
 1. starts the local server (minimised window), and
-2. opens Chrome, or Edge if Chrome is missing, in kiosk mode at `http://127.0.0.1:4173/kiosk/`.
+2. opens Chrome, or Edge if Chrome is missing, in kiosk mode at `http://127.0.0.1:4173/kiosk/` (or `/kiosk/hospital/`).
 
 Close the kiosk with **Alt+F4**, then close the server window.
 
@@ -77,8 +84,8 @@ No Node on the stand PC? Any static server that serves `out/` works, for example
 
 ### 3. Stand PC checklist
 
-- **Start with Windows:** press Win+R, type `shell:startup`, and put a shortcut to `scripts\start-kiosk.bat` there.
+- **Start with Windows:** press Win+R, type `shell:startup`, and put a shortcut to `scripts\start-kiosk.bat` (or `start-kiosk-hospital.bat`) there.
 - **Power and screen:** set Windows "Screen" and "Sleep" to **Never**, and turn off notifications (Focus assist).
-- **GPU:** keep Chrome's "Use graphics acceleration when available" on. If the screen shows "This screen cannot show the 3D building", WebGL is off.
+- **GPU:** keep Chrome's "Use graphics acceleration when available" on. If the screen shows "This screen cannot show the 3D building" (or the hospital's "This device cannot show the 3D model" over a still image), WebGL is off. On a laptop with two GPUs, set Chrome to "High performance" in Windows Settings > System > Display > Graphics: the hospital holds 60 fps at 1920×1080 on an RTX 3050 laptop GPU, but drops to about 40 fps in the MEP x-ray on Intel UHD integrated graphics.
 - **Display:** use a landscape TV (1920×1080 or 4K) or a portrait touch screen; both are supported. Set Windows scaling so the kiosk text is readable from a step back.
 - **Test run:** leave it running for an hour before the show and check that the attract loop keeps cycling.
