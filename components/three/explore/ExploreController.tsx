@@ -17,7 +17,10 @@ import {
 import { gsap } from "@/lib/gsap";
 import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
 import { CHAPTER_ORDER } from "@/lib/journey";
+import type { MepRules } from "@/lib/mep";
+import { SPRINKLER_MAIN } from "@/lib/mepSchedule";
 import { isPlanPlugin } from "@/lib/plan";
+import type { Visible } from "@/lib/properties";
 import { stageFrame } from "@/lib/stage";
 import { NOTHING_BUILT, useAppStore } from "@/lib/store";
 
@@ -67,6 +70,61 @@ function setLevel(open: 0 | 1) {
   void tween(stageFrame, { lift: open, work: open, explode: 0, duration: LEVEL_FADE, ease: "power2.inOut" });
 }
 
+/** Systems in the model right now (what the visitor can pick). */
+export function visibleNow(): Visible {
+  const { mep } = stageFrame;
+  return {
+    sprinkler: mep.sprinkler.current >= 0.999,
+    hangers: mep.hangers.current >= 0.999,
+    electrical: mep.electrical.current >= 0.999,
+  };
+}
+
+/**
+ * After a rule change the plugin places its layout again from here: what the
+ * rule does not move stays (the sprinkler main, the tray and fixtures).
+ */
+const REBUILD_FROM: Partial<Record<PluginId, number>> = {
+  sprinkler: SPRINKLER_MAIN[1],
+  hangers: 0,
+  // Fixtures are in by 0.44 (lib/mepSchedule.ts fixtureWindow); the wiring starts at 0.45.
+  electrical: 0.44,
+};
+/** A re-placement runs faster than the first Run. */
+const REBUILD_SPEED = 0.55;
+
+/**
+ * A visitor changed a design rule in the plugin dialog: the layout is worked
+ * out again (lib/mep.ts) and the plugin places it straight away.
+ */
+export function changeRules(id: PluginId, update: (rules: MepRules) => MepRules) {
+  stopTour();
+  store().setRules(update);
+  store().select(null);
+  void rebuild(id);
+}
+
+async function rebuild(id: PluginId) {
+  const { mep } = stageFrame;
+  const from = REBUILD_FROM[id] ?? 0;
+  gsap.killTweensOf(mep[id]);
+  mep[id].current = Math.min(mep[id].current, from);
+  store().patchExplore({ running: id });
+  const done = await tween(mep[id], {
+    current: 1,
+    duration: BUILD_DURATION[id] * (1 - mep[id].current) * REBUILD_SPEED,
+    ease: "none",
+  });
+  if (done) store().markBuilt(id);
+  if (store().running === id && !gsap.isTweening(mep[id])) store().patchExplore({ running: null });
+}
+
+/** Back to the demo rules (a new visitor, or leaving explore). */
+function resetRules() {
+  store().resetRules();
+  store().select(null);
+}
+
 /** Plays one plugin's build from scratch; the system stays built afterwards. */
 async function runBuild(id: PluginId) {
   const { mep } = stageFrame;
@@ -97,6 +155,7 @@ export function enterExplore(dest: "exterior" | "floor" | PluginId = "floor") {
     lastInput = performance.now();
     returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     stageFrame.cameraMode = "explore";
+    resetRules();
     s.patchExplore({
       exploreOpen: true,
       exploreState: "exterior",
@@ -119,6 +178,7 @@ export function enterExplore(dest: "exterior" | "floor" | PluginId = "floor") {
 
 export async function goExterior() {
   const id = ++nav;
+  store().select(null);
   store().patchExplore({ exploreState: "exterior", currentPlugin: null, arrived: false });
   setLevel(0);
   await flyTo(CAMERA.exterior, FLY.exterior);
@@ -129,6 +189,7 @@ export async function goExterior() {
 
 export async function goFloor() {
   const id = ++nav;
+  store().select(null);
   store().patchExplore({ exploreState: "floor", currentPlugin: null, arrived: false });
   setLevel(1);
   await flyTo(CAMERA.floor, FLY.floor);
@@ -142,6 +203,7 @@ function presetFor(plugin: PluginId): CameraPreset {
 
 export async function focusPlugin(plugin: PluginId) {
   const id = ++nav;
+  store().select(null);
   store().patchExplore({ exploreState: "system", currentPlugin: plugin, arrived: false });
   setLevel(1);
   await flyTo(presetFor(plugin), FLY.system);
@@ -179,8 +241,10 @@ export function nextPlugin() {
 
 /** Esc / back: system → Level 1 → building → leave explore (never in the kiosk). */
 export function back() {
-  const { exploreState, kiosk } = store();
-  if (exploreState === "system") void goFloor();
+  const { exploreState, kiosk, selected } = store();
+  // An open Properties palette closes first.
+  if (selected) store().select(null);
+  else if (exploreState === "system") void goFloor();
   else if (exploreState === "floor") void goExterior();
   else if (!kiosk) void exitExplore();
 }
@@ -203,6 +267,8 @@ export async function exitExplore() {
   for (const id of CHAPTER_ORDER) gsap.killTweensOf(stageFrame.mep[id]);
   exploreFrame.autoRotate = false;
   stageFrame.cameraMode = "scroll";
+  // The scroll story always tells the demo layout.
+  resetRules();
   store().patchExplore({
     exploreOpen: false,
     exploreState: "exterior",
@@ -262,6 +328,7 @@ export function startAttract() {
   if (!s.kiosk) return;
   s.closeVideo();
   s.setAttract(true);
+  resetRules();
   void startTour();
 }
 

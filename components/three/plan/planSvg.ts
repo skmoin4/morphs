@@ -6,16 +6,17 @@
  */
 import { phases, planView } from "@/lib/content";
 import { BUILDING } from "@/lib/building";
-import { DUCTS, ELECTRICAL, SPRINKLER } from "@/lib/mep";
+import { DUCTS, ELECTRICAL, SPRINKLER, type Level1 } from "@/lib/mep";
 import {
   DB,
   DOOR_WIDTH,
   DOORS,
   OPEN_OFFICE_LABEL,
-  PLAN_CIRCUITS,
   PLAN_GRID,
   PLAN_TAGS,
   PLAN_RAILS,
+  planCircuits,
+  planTagAnchors,
   ROOMS,
   SHEET,
   SOCKETS,
@@ -151,26 +152,25 @@ function ducts(): string {
   return out.join("");
 }
 
-function sprinkler(): string {
-  const { main, branches, headZs } = SPRINKLER;
+function sprinkler(L: Level1): string {
+  const { main } = SPRINKLER;
+  const { branchXs, z0, z1, heads } = L.sprinkler;
   const out = [line(main.x0, main.z, main.x1, main.z, "pl-sp-main")];
-  for (const x of branches.xs) {
-    out.push(line(x, branches.z0, x, branches.z1, "pl-sp-branch"));
-    for (const z of headZs) out.push(`<circle class="pl-head" cx="${n(x)}" cy="${n(z)}" r="0.17"/>`);
-  }
+  for (const x of branchXs) out.push(line(x, z0, x, z1, "pl-sp-branch"));
+  for (const h of heads) out.push(`<circle class="pl-head" cx="${n(h.x)}" cy="${n(h.z)}" r="0.17"/>`);
   return out.join("");
 }
 
-function fixtures(): string {
+function fixtures(L: Level1): string {
   const { fixture } = ELECTRICAL;
-  return PLAN_CIRCUITS.flatMap((c, ci) =>
-    ELECTRICAL.fixtureZs.map((z, k) => {
-      const i = ci * ELECTRICAL.fixtureZs.length + k;
-      const w = fixture.width;
-      const d = fixture.depth;
-      return `<g data-fixture="${i}" data-x="${c.x}" data-z="${z}" transform="translate(${n(c.x)} ${n(z)}) scale(0.001)">${rect(-w / 2, -d / 2, w, d, "pl-fix")}${rect(-w / 2 + 0.07, -d / 2 + 0.07, w - 0.14, d - 0.14, "pl-lens", ' data-lens="" opacity="0"')}${line(-w / 2, -d / 2, w / 2, d / 2, "pl-fix-x")}</g>`;
-    }),
-  ).join("");
+  const w = fixture.width;
+  const d = fixture.depth;
+  return L.fixtures
+    .map(
+      (f, i) =>
+        `<g data-fixture="${i}" data-x="${f.x}" data-z="${f.z}" transform="translate(${n(f.x)} ${n(f.z)}) scale(0.001)">${rect(-w / 2, -d / 2, w, d, "pl-fix")}${rect(-w / 2 + 0.07, -d / 2 + 0.07, w - 0.14, d - 0.14, "pl-lens", ' data-lens="" opacity="0"')}${line(-w / 2, -d / 2, w / 2, d / 2, "pl-fix-x")}</g>`,
+    )
+    .join("");
 }
 
 function tray(): string {
@@ -196,30 +196,33 @@ function arrowHead(x: number, z: number, dx: number, dz: number): string {
   return `M${n(x)} ${n(z)}L${n(bx + px)} ${n(bz + pz)}L${n(bx - px)} ${n(bz - pz)}Z`;
 }
 
-function wiring(): string {
-  const glows = PLAN_CIRCUITS.flatMap((c, ci) =>
-    ELECTRICAL.fixtureZs.map(
-      (z, k) =>
-        `<circle data-glow="${ci * ELECTRICAL.fixtureZs.length + k}" cx="${n(c.x)}" cy="${n(z)}" r="1.5" fill="url(#pl-glow)" opacity="0"/>`,
-    ),
-  ).join("");
-  const wires = PLAN_CIRCUITS.map((c, ci) => {
+/** Hot, neutral and earth ticks across a wire arc at its midpoint. */
+function ticks([mx, mz]: readonly [number, number], alongX: boolean): string {
+  // Drawn for a run along z; a run along x gets them turned a quarter.
+  const t = (x1: number, z1: number, x2: number, z2: number) =>
+    alongX ? line(mx + z1, mz + x1, mx + z2, mz + x2, "pl-tick") : line(mx + x1, mz + z1, mx + x2, mz + z2, "pl-tick");
+  return t(-0.17, -0.13, 0.17, -0.13) + t(-0.17, 0, 0.17, 0) + t(-0.1, 0.13, 0.1, 0.13);
+}
+
+function wiring(L: Level1): string {
+  const glows = L.fixtures
+    .map((f, i) => `<circle data-glow="${i}" cx="${n(f.x)}" cy="${n(f.z)}" r="1.5" fill="url(#pl-glow)" opacity="0"/>`)
+    .join("");
+  const wires = planCircuits(L).map((c, ci) => {
     const color = phaseHex(c.phase);
     const stroke = ` stroke="${color}"`;
     const [ax, az] = c.arrowAt;
-    const ticks = c.arcMids
-      .map(
-        ([mx, mz], k) =>
-          `<g data-ticks="${ci}-${k}" opacity="0"${stroke}>${line(mx - 0.17, mz - 0.13, mx + 0.17, mz - 0.13, "pl-tick")}${line(mx - 0.17, mz, mx + 0.17, mz, "pl-tick")}${line(mx - 0.1, mz + 0.13, mx + 0.1, mz + 0.13, "pl-tick")}</g>`,
-      )
+    const marks = c.arcs
+      .map((a, k) => `<g data-ticks="${ci}-${k}" opacity="0"${stroke}>${ticks(a.mid, a.alongX)}</g>`)
       .join("");
-    const [px, pz] = c.arcMids[1];
+    const last = c.arcs[c.arcs.length - 1];
+    const [px, pz] = last ? [last.mid[0] + 0.62 * last.out[0], last.mid[1] + 0.62 * last.out[1]] : [ax + 0.6, az];
     return (
       drawn(c.homeRun, "pl-wire", `data-wire="${ci}-0"`, stroke) +
       `<path data-arrow="${ci}" class="pl-arrow" d="${arrowHead(ax, az, 0.75, 0.2)}" fill="${color}" opacity="0"/>` +
-      c.arcs.map((d, k) => drawn(d, "pl-wire", `data-wire="${ci}-${k + 1}"`, stroke)).join("") +
-      ticks +
-      `<g data-phase="${ci}" opacity="0"><circle cx="${n(px + 0.62)}" cy="${n(pz)}" r="0.3" fill="${color}"/>${text(px + 0.62, pz + 0.12, c.phase, "pl-phase-t")}</g>` +
+      c.arcs.map((a, k) => drawn(a.d, "pl-wire", `data-wire="${ci}-${k + 1}"`, stroke)).join("") +
+      marks +
+      `<g data-phase="${ci}" opacity="0"><circle cx="${n(px)}" cy="${n(pz)}" r="0.3" fill="${color}"/>${text(px, pz + 0.12, c.phase, "pl-phase-t")}</g>` +
       `<circle data-pen="${ci}" class="pl-pen" r="0.13" opacity="0"/>`
     );
   }).join("");
@@ -266,14 +269,16 @@ function legend(): string {
   return out.join("");
 }
 
-function tags(): string {
-  const leaders = PLAN_TAGS.map(({ anchor: [ax, az], rail, slot }, i) => {
+function tags(L: Level1): string {
+  const anchors = planTagAnchors(L);
+  const leaders = PLAN_TAGS.map(({ rail, slot }, i) => {
+    const [ax, az] = anchors[i];
     const rz = PLAN_RAILS[rail];
     const end = rz + (rail === "north" ? 0.15 : -0.15);
     return drawn(`M${n(ax)} ${n(az)}L${n(slot)} ${n(end)}`, "pl-leader", `data-leader="${i}"`);
   }).join("");
-  const dots = PLAN_TAGS.map(
-    ({ anchor: [ax, az] }, i) =>
+  const dots = anchors.map(
+    ([ax, az], i) =>
       `<circle data-tagdot="${i}" data-x="${n(ax)}" data-z="${n(az)}" class="pl-tagdot" r="0.15" transform="translate(${n(ax)} ${n(az)}) scale(0.001)"/>`,
   ).join("");
   // The two label rails, drawn faintly so the alignment reads.
@@ -283,19 +288,20 @@ function tags(): string {
   return rails + leaders + dots;
 }
 
-/** The whole drawing. Layers PlanView fades: data-layer="…". */
-export function planSvgMarkup(): string {
+/** The whole drawing for one layout. Layers PlanView fades: data-layer="…"; "pick" holds the selection outline. */
+export function planSvgMarkup(L: Level1): string {
   const { x0, z0 } = SHEET;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="plan-svg" viewBox="${n(x0)} ${n(z0)} ${n(SHEET_W)} ${n(SHEET_H)}" width="${n(SHEET_W * PLAN_PX)}" height="${n(SHEET_H * PLAN_PX)}" preserveAspectRatio="none">
 ${defs()}
 <g data-layer="base">${architecture()}</g>
 <g data-layer="ducts">${ducts()}</g>
-<g data-layer="sprinkler">${sprinkler()}</g>
+<g data-layer="sprinkler">${sprinkler(L)}</g>
 <g data-layer="devices">${devices()}</g>
-${wiring()}
-<g data-layer="electrical">${tray()}${fixtures()}</g>
+${wiring(L)}
+<g data-layer="electrical">${tray()}${fixtures(L)}</g>
 <g data-layer="legend">${legend()}</g>
-<g data-layer="tags">${tags()}</g>
+<g data-layer="tags">${tags(L)}</g>
 <g data-layer="qc">${text(SHEET.x1 - 2.2, SHEET.z0 + 1.05, planView.before, "pl-qc pl-qc-before", ' data-qc="before" style="opacity:0"')}${text(SHEET.x1 - 2.2, SHEET.z0 + 1.05, planView.qc(PLAN_TAGS.length), "pl-qc", ' data-qc="after" style="opacity:0"')}</g>
+<g data-layer="pick"></g>
 </svg>`;
 }

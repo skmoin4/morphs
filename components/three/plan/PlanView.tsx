@@ -1,14 +1,15 @@
 "use client";
 
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { MathUtils, Vector3, type Object3D, type PerspectiveCamera } from "three";
-import { annotationTags, planView } from "@/lib/content";
+import { planView } from "@/lib/content";
 import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
 import { CHAPTER_ORDER, clamp01 } from "@/lib/journey";
-import { ELECTRICAL } from "@/lib/mep";
+import { useLevel1 } from "@/lib/level1";
+import type { Level1 } from "@/lib/mep";
 import {
-  dropStart,
+  electricalSchedule,
   ELECTRICAL_TRAY,
   fixtureOnStart,
   fixtureWindow,
@@ -18,9 +19,18 @@ import {
   TAG_MOVE,
   tagPlaced,
   tagStart,
-  wireStart,
 } from "@/lib/mepSchedule";
-import { isPlanPlugin, PLAN_CIRCUITS, PLAN_RAILS, PLAN_TAGS, PLAN_Y, SHEET } from "@/lib/plan";
+import {
+  isPlanPlugin,
+  planCircuits,
+  planTagAnchors,
+  PLAN_RAILS,
+  PLAN_TAGS,
+  PLAN_Y,
+  SHEET,
+  tagTexts,
+} from "@/lib/plan";
+import { targetById } from "@/lib/properties";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
 import { backOut, easeInOut, easeOut, seg, visibleScale } from "../mep/progress";
@@ -37,15 +47,7 @@ export const planAnchor: { current: Object3D | null } = { current: null };
 const TILT = [0.5, 0.12] as const;
 /** Journey position of the electrical chapter (lib/journey.ts: plugin presets start at j = 4). */
 const J_ELECTRICAL = 4 + CHAPTER_ORDER.indexOf("electrical");
-const [Z_NEAR, Z_MID, Z_FAR] = ELECTRICAL.fixtureZs;
 const QC_AT = tagPlaced(PLAN_TAGS.length - 1) + 0.03;
-
-/** Build windows of each circuit's home run and two wire arcs (the 3D build's timing). */
-const WIRE_WINDOWS = PLAN_CIRCUITS.map((_, c) => [
-  [wireStart(c), dropStart(c, Z_NEAR)],
-  [dropStart(c, Z_NEAR), dropStart(c, Z_MID)],
-  [dropStart(c, Z_MID), dropStart(c, Z_FAR)],
-]);
 
 interface Label {
   wrap: HTMLDivElement;
@@ -55,6 +57,10 @@ interface Label {
 }
 
 interface Dom {
+  /** The layout this drawing was built for. */
+  L: Level1;
+  /** Build windows of each circuit's home run and wire arcs (the 3D build's timing). */
+  wireWindows: (readonly [number, number])[][];
   layer: HTMLDivElement;
   svg: SVGSVGElement;
   layers: Record<string, SVGGElement>;
@@ -67,7 +73,9 @@ interface Dom {
   phaseTags: SVGElement[];
   pens: SVGCircleElement[];
   leaders: SVGPathElement[];
+  anchors: readonly (readonly [number, number])[];
   dots: { el: SVGElement; x: string; z: string }[];
+  pick: SVGGElement;
   qcBefore: SVGElement;
   qcAfter: SVGElement;
   tagLayer: HTMLDivElement;
@@ -92,11 +100,13 @@ function makeLabel(parent: HTMLElement, title: string, detail: string, x: number
   return { wrap, tag, x, z };
 }
 
-function buildDom(host: HTMLElement): Dom {
+function buildDom(host: HTMLElement, L: Level1): Dom {
   const layer = document.createElement("div");
   layer.className = "plan-layer";
   layer.setAttribute("aria-hidden", "true");
-  layer.innerHTML = planSvgMarkup();
+  layer.innerHTML = planSvgMarkup(L);
+  const circuits = planCircuits(L);
+  const texts = tagTexts(L);
   const svg = layer.querySelector("svg") as SVGSVGElement;
   const all = <T extends Element>(sel: string) => [...svg.querySelectorAll<T>(sel)];
   const layers: Record<string, SVGGElement> = {};
@@ -110,8 +120,8 @@ function buildDom(host: HTMLElement): Dom {
     x: Number(g.dataset.x),
     z: Number(g.dataset.z),
   }));
-  const wires = PLAN_CIRCUITS.map((_, c) =>
-    [0, 1, 2].map((k) => svg.querySelector(`[data-wire="${c}-${k}"]`) as SVGPathElement),
+  const wires = circuits.map((c, ci) =>
+    [0, ...c.arcs.map((_, k) => k + 1)].map((k) => svg.querySelector(`[data-wire="${ci}-${k}"]`) as SVGPathElement),
   );
 
   const tagLayer = document.createElement("div");
@@ -130,11 +140,11 @@ function buildDom(host: HTMLElement): Dom {
   );
   const tagLabels = PLAN_TAGS.map((t, i) => {
     // Starts where a person would have dropped it by hand (the "before").
-    const label = makeLabel(tagLayer, annotationTags[i].title, annotationTags[i].detail, t.messy[0], t.messy[1], "messy");
+    const label = makeLabel(tagLayer, texts[i].title, texts[i].detail, t.messy[0], t.messy[1], "messy");
     if (lifted.has(i)) label.wrap.dataset.lift = "";
     return label;
   });
-  const circuitLabels = PLAN_CIRCUITS.map((c) => {
+  const circuitLabels = circuits.map((c) => {
     const label = makeLabel(circuitLayer, planView.circuit(c.number), planView.phase(c.phase), c.tagAt[0], c.tagAt[1], "circuit");
     label.tag.dataset.phase = c.phase;
     return label;
@@ -143,6 +153,8 @@ function buildDom(host: HTMLElement): Dom {
   host.append(layer);
 
   return {
+    L,
+    wireWindows: electricalSchedule(L).circuits.map((c) => c.runs.map((r) => [r.t0, r.t1] as const)),
     layer,
     svg,
     layers,
@@ -151,11 +163,13 @@ function buildDom(host: HTMLElement): Dom {
     wires,
     wireLength: wires.map((ws) => ws.map((w) => w.getTotalLength())),
     arrows: all<SVGElement>("[data-arrow]"),
-    ticks: PLAN_CIRCUITS.map((_, c) => [0, 1].map((k) => svg.querySelector(`[data-ticks="${c}-${k}"]`) as SVGElement)),
+    ticks: circuits.map((c, ci) => c.arcs.map((_, k) => svg.querySelector(`[data-ticks="${ci}-${k}"]`) as SVGElement)),
     phaseTags: all<SVGElement>("[data-phase]"),
     pens: all<SVGCircleElement>("[data-pen]"),
     leaders: all<SVGPathElement>("[data-leader]"),
+    anchors: planTagAnchors(L),
     dots: all<SVGElement>("[data-tagdot]").map((el) => ({ el, x: el.dataset.x ?? "0", z: el.dataset.z ?? "0" })),
+    pick: svg.querySelector('[data-layer="pick"]') as SVGGElement,
     qcBefore: svg.querySelector('[data-qc="before"]') as SVGElement,
     qcAfter: svg.querySelector('[data-qc="after"]') as SVGElement,
     tagLayer,
@@ -166,8 +180,8 @@ function buildDom(host: HTMLElement): Dom {
 }
 
 /** The plan's DOM, shown only while the stage is (useDeferredDom builds it after start-up). */
-function createPlanDom(host: HTMLElement): DeferredDom<Dom> {
-  const d = buildDom(host);
+function createPlanDom(host: HTMLElement, L: Level1): DeferredDom<Dom> {
+  const d = buildDom(host, L);
   const hide = () => {
     d.layer.hidden = !useAppStore.getState().stageVisible;
   };
@@ -180,6 +194,26 @@ function createPlanDom(host: HTMLElement): DeferredDom<Dom> {
       d.layer.remove();
     },
   };
+}
+
+/** Selection and hover outlines on the drawing (the 3D has its own, SelectionBoxes). */
+function paintPick(d: Dom, s: { pickKey: string }) {
+  const { selected, hovered } = useAppStore.getState();
+  const key = `${selected}|${hovered}`;
+  if (key === s.pickKey) return;
+  s.pickKey = key;
+  const outline = (pick: string | null, cls: string) => {
+    const t = pick ? targetById(d.L, pick) : undefined;
+    if (!t?.plan) return "";
+    const pad = 0.08;
+    return t.boxes
+      .map(
+        (b) =>
+          `<rect class="${cls}" x="${(b[0] - pad).toFixed(3)}" y="${(b[2] - pad).toFixed(3)}" width="${(b[3] - b[0] + 2 * pad).toFixed(3)}" height="${(b[5] - b[2] + 2 * pad).toFixed(3)}" rx="0.08"/>`,
+      )
+      .join("");
+  };
+  d.pick.innerHTML = outline(hovered !== selected ? hovered : null, "pl-pick-hover") + outline(selected, "pl-pick");
 }
 
 const CORNERS: readonly [number, number][] = [
@@ -205,12 +239,17 @@ export function PlanView() {
     a: 0,
     pE: -1,
     pA: -1,
+    dom: null as Dom | null,
+    pickKey: "",
     v: new Vector3(),
     dir: new Vector3(),
     quad: [0, 0, 0, 0, 0, 0, 0, 0],
   });
 
-  const getDom = useDeferredDom(createPlanDom);
+  // The drawing is rebuilt when a design rule changes the sprinklers or the circuits.
+  const L = useLevel1();
+  const create = useCallback((host: HTMLElement) => createPlanDom(host, L), [L]);
+  const getDom = useDeferredDom(create, `${L.keys.sprinkler}|${L.keys.electrical}`);
 
   useFrame(({ camera, size }, rawDelta) => {
     const anchor = planAnchor.current;
@@ -250,6 +289,14 @@ export function PlanView() {
     const shown = sheet > 0.002;
     const d = getDom(shown);
     if (!d) return;
+    if (d !== s.dom) {
+      // A fresh drawing: paint both builds and the selection again.
+      s.dom = d;
+      s.pE = -1;
+      s.pA = -1;
+      s.pickKey = "";
+    }
+    paintPick(d, s);
     if (d.layer.style.visibility !== (shown ? "" : "hidden")) d.layer.style.visibility = shown ? "" : "hidden";
     if (!shown) return;
 
@@ -294,11 +341,11 @@ export function PlanView() {
       d.fixtures.forEach((f, i) => {
         const k = visibleScale(backOut(seg(pE, ...fixtureWindow(i))));
         setAttr(f.g, "transform", `translate(${f.x} ${f.z}) scale(${k.toFixed(3)})`);
-        const on = seg(pE, fixtureOnStart(i), fixtureOnStart(i) + FIXTURE_SWITCH);
+        const on = seg(pE, fixtureOnStart(d.L, i), fixtureOnStart(d.L, i) + FIXTURE_SWITCH);
         setAttr(f.lens, "opacity", on.toFixed(3));
         setAttr(f.glow, "opacity", on.toFixed(3));
       });
-      WIRE_WINDOWS.forEach((windows, c) => {
+      d.wireWindows.forEach((windows, c) => {
         let pen = -1;
         windows.forEach(([w0, w1], k) => {
           const t = seg(pE, w0, w1);
@@ -308,7 +355,8 @@ export function PlanView() {
         });
         const homeRun = seg(pE, windows[0][1], windows[0][1] + 0.02);
         setAttr(d.arrows[c], "opacity", homeRun.toFixed(3));
-        setAttr(d.phaseTags[c], "opacity", seg(pE, windows[2][1], windows[2][1] + 0.04).toFixed(3));
+        const end = windows[windows.length - 1][1];
+        setAttr(d.phaseTags[c], "opacity", seg(pE, end, end + 0.04).toFixed(3));
         d.circuitLabels[c].tag.dataset.on = String(homeRun >= 1);
         const penEl = d.pens[c];
         setAttr(penEl, "opacity", pen >= 0 ? "1" : "0");
@@ -337,11 +385,8 @@ export function PlanView() {
         const [mx, mz] = t.messy;
         const lx = MathUtils.lerp(mx, t.slot, move);
         const leader = d.leaders[i];
-        setAttr(
-          leader,
-          "d",
-          `M${t.anchor[0]} ${t.anchor[1]}L${lx.toFixed(3)} ${MathUtils.lerp(mz, end, move).toFixed(3)}`,
-        );
+        const [ax, az] = d.anchors[i];
+        setAttr(leader, "d", `M${ax} ${az}L${lx.toFixed(3)} ${MathUtils.lerp(mz, end, move).toFixed(3)}`);
         dash(leader, easeOut(pop));
         setAttr(leader, "data-state", move > 0 ? "clean" : "messy");
 

@@ -4,6 +4,7 @@
  */
 import { create } from "zustand";
 import type { PluginId } from "./content";
+import { DEFAULT_RULES, type MepRules } from "./mep";
 
 export type ExploreState = "exterior" | "floor" | "system";
 
@@ -61,6 +62,12 @@ interface AppState {
   kiosk: boolean;
   /** Kiosk attract loop: auto tour under a "Touch to explore" prompt. */
   attract: boolean;
+  /** Design rules the visitor set in the plugin dialogs (lib/mep.ts); the Level 1 layout follows them. */
+  rules: MepRules;
+  /** Element shown in the Properties palette (lib/properties.ts id, e.g. "head:12"). */
+  selected: string | null;
+  /** Element under the pointer (hover highlight and tooltip). */
+  hovered: string | null;
 
   setQuality: (quality: Quality) => void;
   setScene: (scene: StageScene) => void;
@@ -79,6 +86,10 @@ interface AppState {
   setExploreRegion: (el: HTMLElement | null) => void;
   setKiosk: (kiosk: boolean) => void;
   setAttract: (attract: boolean) => void;
+  setRules: (update: (rules: MepRules) => MepRules) => void;
+  resetRules: () => void;
+  select: (id: string | null) => void;
+  setHovered: (id: string | null) => void;
 }
 
 type ExplorePatch = Pick<
@@ -120,6 +131,9 @@ export const useAppStore = create<AppState>()((set) => ({
   exploreRegion: null,
   kiosk: false,
   attract: false,
+  rules: DEFAULT_RULES,
+  selected: null,
+  hovered: null,
 
   setQuality: (quality) => set({ quality }),
   setScene: (scene) => set({ scene }),
@@ -142,4 +156,8 @@ export const useAppStore = create<AppState>()((set) => ({
   setExploreRegion: (exploreRegion) => set({ exploreRegion }),
   setKiosk: (kiosk) => set({ kiosk }),
   setAttract: (attract) => set({ attract }),
+  setRules: (update) => set((s) => ({ rules: update(s.rules) })),
+  resetRules: () => set((s) => (s.rules === DEFAULT_RULES ? s : { rules: DEFAULT_RULES })),
+  select: (selected) => set({ selected }),
+  setHovered: (hovered) => set((s) => (s.hovered === hovered ? s : { hovered })),
 }));

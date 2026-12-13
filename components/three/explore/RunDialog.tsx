@@ -2,10 +2,12 @@
 
 import { useEffect, useRef } from "react";
 import { pluginById, runDialog, type PluginId } from "@/lib/content";
+import { level1 } from "@/lib/level1";
 import { placedAt } from "@/lib/mepSchedule";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
 import { runPlugin } from "./ExploreController";
+import { isRulePlugin, RuleControls } from "./RuleControls";
 
 /** Systems the hangers can hang from right now (pipe / tray hangers need them built). */
 const builtNow = () => ({
@@ -23,6 +25,8 @@ const builtNow = () => ({
 export function RunDialog({ id }: { id: PluginId }) {
   const running = useAppStore((s) => s.running === id);
   const built = useAppStore((s) => s.built[id]);
+  // A rule change re-places the layout: repaint the count for the new total.
+  const rulesKey = useAppStore((s) => s.rules);
   const plugin = pluginById(id);
   const bar = useRef<HTMLDivElement>(null);
   const count = useRef<HTMLParagraphElement>(null);
@@ -34,7 +38,7 @@ export function RunDialog({ id }: { id: PluginId }) {
     const paint = () => {
       const p = stageFrame.mep[id].current;
       if (bar.current) bar.current.style.transform = `scaleX(${running || built ? p : 0})`;
-      const { placed, total } = placedAt(id, p, builtNow());
+      const { placed, total } = placedAt(level1(), id, p, builtNow());
       const text = running || built ? runDialog.count(plugin.counterLabel, placed, total) : "";
       if (text !== shown && count.current) {
         shown = text;
@@ -44,7 +48,7 @@ export function RunDialog({ id }: { id: PluginId }) {
     };
     paint();
     return () => cancelAnimationFrame(raf);
-  }, [id, running, built, plugin.counterLabel]);
+  }, [id, running, built, plugin.counterLabel, rulesKey]);
 
   const status = running ? runDialog.running : built ? runDialog.done : runDialog.ready;
 
@@ -73,7 +77,7 @@ export function RunDialog({ id }: { id: PluginId }) {
 
       <dl
         aria-label={runDialog.settingsLabel}
-        className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 px-3.5 pt-3 font-mono text-[11px] max-sm:hidden"
+        className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 px-3.5 py-3 font-mono text-[11px] max-sm:hidden"
       >
         {runDialog.settings[id].map((row) => (
           <div key={row.label} className="contents">
@@ -82,6 +86,8 @@ export function RunDialog({ id }: { id: PluginId }) {
           </div>
         ))}
       </dl>
+
+      {isRulePlugin(id) && <RuleControls id={id} />}
 
       <div className="px-3.5 pt-3 pb-3.5">
         {/* Visual only: the status line and the panel's stat carry the same information. */}

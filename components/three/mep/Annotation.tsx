@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
   CylinderGeometry,
@@ -12,10 +12,11 @@ import {
   type Group,
   type InstancedMesh,
 } from "three";
-import { annotationTags } from "@/lib/content";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
-import { TAG_LAYOUT, TAG_RAILS } from "@/lib/mep";
+import { derive, useLevel1 } from "@/lib/level1";
+import { TAG_LAYOUT, TAG_RAILS, tagAnchorXZ, type Level1 } from "@/lib/mep";
+import { tagTexts } from "@/lib/plan";
 import { TAG_LEADER as LEADER, tagStart } from "@/lib/mepSchedule";
 import { MEP_MATERIALS as M } from "./materials";
 import { backOut, easeOut, readProgress, seg, visibleScale } from "./progress";
@@ -26,17 +27,22 @@ const dotGeo = new SphereGeometry(0.09, 12, 8);
 const leaderGeo = new CylinderGeometry(0.018, 0.018, 1, 6).translate(0, 0.5, 0);
 const UP = new Vector3(0, 1, 0);
 
-/** Leader: rise from the element to its rail, then run along to the label slot. */
-const TAGS = TAG_LAYOUT.map((t, i) => {
+/**
+ * Leader: rise from the element to its rail, then run along to the label slot.
+ * Tags on rule-driven elements (a sprinkler branch, a head, a fixture's
+ * circuit) follow the current layout.
+ */
+const tagsOf = derive((L: Level1) => TAG_LAYOUT.map((t, i) => {
   const rail = TAG_RAILS[t.rail];
-  const anchor = new Vector3(...t.anchor);
+  const [ax, az] = tagAnchorXZ(L, i, t.anchor[0], t.anchor[2]);
+  const anchor = new Vector3(ax, t.anchor[1], az);
   const elbow = new Vector3(anchor.x, rail.y, anchor.z);
   const label = new Vector3(t.slot, rail.y, rail.z);
   const rise = anchor.distanceTo(elbow);
   const run = elbow.distanceTo(label);
   const runDir = label.clone().sub(elbow).normalize();
   return {
-    ...annotationTags[i],
+    ...tagTexts(L)[i],
     anchor,
     elbow,
     label,
@@ -46,7 +52,7 @@ const TAGS = TAG_LAYOUT.map((t, i) => {
     split: rise / (rise + run),
     runRotation: new Quaternion().setFromUnitVectors(UP, runDir),
   };
-});
+}));
 
 /**
  * Every other label along a rail (by slot order) can lift a step on narrow
@@ -74,6 +80,12 @@ const LIFTED = new Set(
  * while annotation is visible (no React root per label, unlike drei <Html>).
  */
 export function Annotation({ progress }: MepBuildProps) {
+  const L = useLevel1();
+  return <AnnotationBuild key={`${L.keys.sprinkler}|${L.keys.electrical}`} L={L} progress={progress} />;
+}
+
+function AnnotationBuild({ L, progress }: MepBuildProps & { L: Level1 }) {
+  const TAGS = useMemo(() => tagsOf(L), [L]);
   const group = useRef<Group>(null);
   const dots = useRef<InstancedMesh>(null);
   const leaders = useRef<InstancedMesh>(null);
@@ -110,6 +122,8 @@ export function Annotation({ progress }: MepBuildProps) {
     });
     host.append(layer);
     layerRef.current = layer;
+    // Shown straight away if the scene is already tagged (a rule changed after the run).
+    state.current.applied = -1;
     const hide = () => {
       layer.hidden = !useAppStore.getState().stageVisible;
     };
@@ -121,7 +135,7 @@ export function Annotation({ progress }: MepBuildProps) {
       layerRef.current = null;
       labels.current = [];
     };
-  }, [gl]);
+  }, [gl, TAGS]);
 
   useFrame(({ camera, size }) => {
     const p = readProgress(progress);

@@ -6,8 +6,9 @@
  * The drawing itself is built in components/three/plan.
  */
 import { CAMERA_FOV } from "./camera";
-import type { PluginId } from "./content";
-import { ELECTRICAL, LEVEL } from "./mep";
+import { annotationTags, ruleTagText, type PluginId } from "./content";
+import { derive } from "./level1";
+import { ELECTRICAL, fixtureAt, LEVEL, TAG_FIXTURE, TAG_HEAD, tagAnchorXZ, type PhaseId } from "./mep";
 
 export type PlanPlugin = "electrical" | "annotation";
 export const isPlanPlugin = (id: PluginId | null): id is PlanPlugin => id === "electrical" || id === "annotation";
@@ -114,33 +115,73 @@ export const SOCKETS: readonly [number, number][] = [
   [-11.75, 2.5],
 ];
 
-const { circuits, fixtureZs, fixture } = ELECTRICAL;
-const [Z_NEAR, Z_MID, Z_FAR] = fixtureZs;
-const half = fixture.depth / 2;
+const half = ELECTRICAL.fixture.depth / 2;
+const halfW = ELECTRICAL.fixture.width / 2;
+/** Revit-style wire arc: bulges more on longer runs (3 m → 0.75, 6 m → 1.2). */
+const bulgeOf = (len: number) => 0.15 * len + 0.3;
+
+export interface PlanArc {
+  d: string;
+  /** Midpoint on the curve, for the tick marks and the phase tag. */
+  mid: readonly [number, number];
+  /** The run is along x (ticks stand across it) or along z. */
+  alongX: boolean;
+  /** Unit direction the arc bulges to (phase tag sits beyond it). */
+  out: readonly [number, number];
+}
+
+export interface PlanCircuit {
+  number: number;
+  phase: PhaseId;
+  /** Home run arrow from the first fixture (towards the panel). */
+  homeRun: string;
+  arrowAt: readonly [number, number];
+  /** One arc per run, fixture to fixture, in wiring order (lib/mep.ts Circuit.edges). */
+  arcs: readonly PlanArc[];
+  /** Circuit tag next to the home run arrow. */
+  tagAt: readonly [number, number];
+}
 
 /**
  * Smart Loop wiring per circuit, in the order the 3D build powers the
  * fixtures (lib/mepSchedule.ts): home run arrow from the first fixture, then
  * Revit-style wire arcs fixture to fixture.
  */
-export const PLAN_CIRCUITS = circuits.map(({ x, phase }, c) => ({
-  x,
-  phase,
-  number: c + 1,
-  homeRun: `M${x} ${Z_NEAR + half} Q${x + 0.1} ${Z_NEAR + half + 0.75} ${x + 0.85} ${Z_NEAR + half + 0.95}`,
-  arrowAt: [x + 0.85, Z_NEAR + half + 0.95] as const,
-  arcs: [
-    `M${x} ${Z_NEAR - half} Q${x + 0.75} ${(Z_NEAR + Z_MID) / 2} ${x} ${Z_MID + half}`,
-    `M${x} ${Z_MID - half} Q${x + 1.2} ${(Z_MID + Z_FAR) / 2} ${x} ${Z_FAR + half}`,
-  ],
-  /** Arc midpoints (on the curve), for tick marks and the phase tag. */
-  arcMids: [
-    [x + 0.375, (Z_NEAR + Z_MID) / 2],
-    [x + 0.6, (Z_MID + Z_FAR) / 2],
-  ] as const,
-  /** Circuit tag next to the home run arrow. */
-  tagAt: [x + 1.05, Z_NEAR + half + 1.25] as const,
-}));
+export const planCircuits = derive((L): PlanCircuit[] =>
+  L.circuits.map((c) => {
+    const root = L.fixtures[c.fixtures[0]];
+    const { x } = root;
+    const z = root.z + half;
+    const arcs = c.edges.map(({ from, to }): PlanArc => {
+      const a = L.fixtures[from];
+      const b = L.fixtures[to];
+      if (Math.abs(a.x - b.x) < 1e-6) {
+        const s = Math.sign(b.z - a.z);
+        const z0 = a.z + s * half;
+        const z1 = b.z - s * half;
+        const bulge = bulgeOf(Math.abs(b.z - a.z));
+        const mz = (a.z + b.z) / 2;
+        return { d: `M${a.x} ${z0} Q${a.x + bulge} ${mz} ${a.x} ${z1}`, mid: [a.x + bulge / 2, mz], alongX: false, out: [1, 0] };
+      }
+      // Across columns at one row: bulge towards the middle of the floor.
+      const s = Math.sign(b.x - a.x);
+      const x0 = a.x + s * halfW;
+      const x1 = b.x - s * halfW;
+      const dir = a.z > 0 ? -1 : 1;
+      const bulge = bulgeOf(Math.abs(b.x - a.x)) * dir;
+      const mx = (a.x + b.x) / 2;
+      return { d: `M${x0} ${a.z} Q${mx} ${a.z + bulge} ${x1} ${a.z}`, mid: [mx, a.z + bulge / 2], alongX: true, out: [0, dir] };
+    });
+    return {
+      number: c.number,
+      phase: c.phase,
+      homeRun: `M${x} ${z} Q${x + 0.1} ${z + 0.75} ${x + 0.85} ${z + 0.95}`,
+      arrowAt: [x + 0.85, z + 0.95] as const,
+      arcs,
+      tagAt: [x + 1.05, z + 1.25] as const,
+    };
+  }),
+);
 
 /* ---------- Smart Annotation plan ---------- */
 
@@ -169,3 +210,21 @@ export const PLAN_TAGS: readonly {
   { anchor: [-4.5, 1.5], messy: [-1.9, 3.7], rail: "south", slot: -9 },
   { anchor: [9, 6.5], messy: [7.8, 5.55], rail: "south", slot: 9 },
 ];
+
+/** Tag anchors on the current layout: tags on rule-driven elements follow them (lib/mep.ts tagAnchorXZ). */
+export const planTagAnchors = derive((L) =>
+  PLAN_TAGS.map((t, i) => tagAnchorXZ(L, i, t.anchor[0], t.anchor[1]) as readonly [number, number]),
+);
+
+/** Tag text on the current layout (same for the plan and the 3D tags). */
+export const tagTexts = derive((L) =>
+  annotationTags.map((t, i): { title: string; detail: string } => {
+    if (i === TAG_HEAD) return { title: ruleTagText.headTitle(L.sprinkler.k), detail: t.detail };
+    if (i === TAG_FIXTURE) {
+      const [x, z] = PLAN_TAGS[i].anchor;
+      const f = L.fixtures[fixtureAt(L, x, z)];
+      return { title: t.title, detail: ruleTagText.fixtureDetail(L.circuits[f.circuit].phase) };
+    }
+    return { title: t.title, detail: t.detail };
+  }),
+);

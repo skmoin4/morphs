@@ -1,14 +1,6 @@
 import { isoView } from "@/lib/content";
-import {
-  ISO_BOM,
-  ISO_CAPS,
-  ISO_HEADS,
-  ISO_SEGMENTS,
-  ISO_TEES,
-  isoProject,
-  type P3,
-} from "@/lib/iso";
-import { SPRINKLER } from "@/lib/mep";
+import { isoModel, isoProject, type IsoModel, type P3 } from "@/lib/iso";
+import { SPRINKLER, type Level1 } from "@/lib/mep";
 
 /**
  * The isometric sheet Export ISO produces, as SVG markup (1414 × 1000 px,
@@ -34,8 +26,8 @@ const n = (v: number) => v.toFixed(1);
 /* Drawing area, left of the BOM / title column. */
 const AREA = { x0: 70, x1: 930, y0: 90, y1: 900 };
 
-function fit() {
-  const pts = ISO_SEGMENTS.flatMap((s) => [isoProject(s.from), isoProject(s.to)]);
+function fit(model: IsoModel) {
+  const pts = model.segments.flatMap((s) => [isoProject(s.from), isoProject(s.to)]);
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
   const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -48,7 +40,8 @@ function fit() {
     return [cx + u * k, cy + v * k];
   };
 }
-const at = fit();
+/** Model → sheet pixels for the run being drawn (set per drawing in isoSvgMarkup). */
+let at: (p: P3) => [number, number] = () => [0, 0];
 
 const WIDTH = { main: 5, branch: 3.4, drop: 2.4 } as const;
 
@@ -90,7 +83,11 @@ function balloon(p: P3, dx: number, dy: number, label: string) {
   ].join("");
 }
 
-export function isoSvgMarkup(): string {
+/** The sheet for one layout (the sprinkler rules move the branches and heads). */
+export function isoSvgMarkup(L: Level1): string {
+  const model = isoModel(L);
+  const { segments: ISO_SEGMENTS, tees: ISO_TEES, caps: ISO_CAPS, heads: ISO_HEADS, bom: ISO_BOM } = model;
+  at = fit(model);
   const { w, h } = ISO_SVG;
   const out: string[] = [];
   out.push(
@@ -134,16 +131,18 @@ export function isoSvgMarkup(): string {
   });
   ISO_HEADS.forEach((p, i) => {
     const [x, y] = at(p);
-    const step = 2 + 2 * Math.floor(i / SPRINKLER.headZs.length);
+    const step = 2 + 2 * Math.floor(i / model.headsPerBranch);
     out.push(
       `<g data-step="${step}" opacity="0"><path d="M${n(x - 9)} ${n(y)}L${n(x + 9)} ${n(y)}" stroke="${MINT}" stroke-width="3"/><circle cx="${n(x)}" cy="${n(y + 7)}" r="5" stroke="${MINT}" stroke-width="2"/></g>`,
     );
   });
 
   // Dimensions, labels and part balloons (numbers match the BOM).
-  const { main, branches, headZs } = SPRINKLER;
+  const { main } = SPRINKLER;
+  const branches = L.sprinkler;
+  const headZs = ISO_HEADS.slice(0, model.headsPerBranch).map((p) => p[2]);
   const Y = main.y;
-  const [bx0, bx1] = [-3, 3];
+  const [bx0, bx1] = model.branchXs;
   const flowDir = isoProject([1, 0, 0]);
   const [fx, fy] = at([main.x0 + 1.2, Y, main.z]);
   out.push(
@@ -151,7 +150,7 @@ export function isoSvgMarkup(): string {
     dimension([main.x0, Y, main.z], [main.x1, Y, main.z], [0, 0, 3.2], String(Math.round((main.x1 - main.x0) * 1000))),
     dimension([bx1, Y, branches.z0], [bx1, Y, branches.z1], [2.6, 0, 0], String(Math.round((branches.z1 - branches.z0) * 1000))),
     dimension([bx0, Y, main.z], [bx1, Y, main.z], [0, 0, -2.4], String(Math.round((bx1 - bx0) * 1000))),
-    dimension([bx0, 2.9, headZs[0]], [bx0, 2.9, headZs[1]], [-1.8, 0, 0], String(Math.round((headZs[1] - headZs[0]) * 1000))),
+    dimension([bx0, SPRINKLER.headY, headZs[0]], [bx0, SPRINKLER.headY, headZs[1]], [-1.8, 0, 0], String(Math.round((headZs[1] - headZs[0]) * 1000))),
     // Flow arrow at the start of the main.
     `<g transform="translate(${n(fx)} ${n(fy - 22)}) rotate(${n((Math.atan2(flowDir[1], flowDir[0]) * 180) / Math.PI)})"><path d="M-30 0H22M10 -9L24 0L10 9" stroke="${MINT}" stroke-width="2.4"/></g>`,
     text(fx - 6, fy - 46, isoView.flow, 20, MINT, 'text-anchor="middle" letter-spacing="3"'),

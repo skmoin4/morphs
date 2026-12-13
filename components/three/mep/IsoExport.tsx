@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   AdditiveBlending,
@@ -17,19 +17,18 @@ import { BUILDING } from "@/lib/building";
 import { PLUGIN_CAMERA } from "@/lib/camera";
 import {
   bomRowWindow,
-  ISO_BOM,
-  ISO_CAPS,
+  ISO_BOM_ROWS,
   ISO_DIMS,
   ISO_DRAW,
-  ISO_HEADS,
-  ISO_SEGMENTS,
   ISO_SHEET,
   ISO_STAMP,
-  ISO_TEES,
   ISO_TRACE,
+  isoModel,
   stepEnd,
   stepT,
 } from "@/lib/iso";
+import { useLevel1 } from "@/lib/level1";
+import type { Level1 } from "@/lib/mep";
 import { stageFrame } from "@/lib/stage";
 import {
   useLazyDomLayer,
@@ -62,22 +61,23 @@ const RADIUS = { main: 0.12, branch: 0.075, drop: 0.05 } as const;
 /** Unit pipe along +Y from its base: scaled to each segment's length. */
 const traceGeo = new CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0);
 const UP = new Vector3(0, 1, 0);
-const SEG = ISO_SEGMENTS.map((s) => {
-  const from = new Vector3(...s.from);
-  const dir = new Vector3(...s.to).sub(from);
-  const length = dir.length();
-  return { from, length, q: new Quaternion().setFromUnitVectors(UP, dir.normalize()), r: RADIUS[s.kind], step: s.step };
-});
-
-/** Fittings flash as the trace reaches them. */
-const GLOWS: readonly GlowItem[] = [
-  ...ISO_TEES.map((position, b) => ({ position, at: stepEnd(ISO_TRACE, 1 + 2 * b) - 0.02 })),
-  ...ISO_CAPS.map((position, i) => ({ position, at: stepEnd(ISO_TRACE, 1 + 2 * Math.floor(i / 2)) })),
-  ...ISO_HEADS.map((position, i) => ({
-    position,
-    at: stepEnd(ISO_TRACE, 2 + 2 * Math.floor(i / (ISO_HEADS.length / 2))),
-  })),
-];
+/** The 3D trace segments and fitting flashes for one layout's isometric. */
+function traceOf(L: Level1) {
+  const { segments, tees, caps, heads, headsPerBranch } = isoModel(L);
+  const segs = segments.map((s) => {
+    const from = new Vector3(...s.from);
+    const dir = new Vector3(...s.to).sub(from);
+    const length = dir.length();
+    return { from, length, q: new Quaternion().setFromUnitVectors(UP, dir.normalize()), r: RADIUS[s.kind], step: s.step };
+  });
+  /** Fittings flash as the trace reaches them. */
+  const glows: readonly GlowItem[] = [
+    ...tees.map((position, b) => ({ position, at: stepEnd(ISO_TRACE, 1 + 2 * b) - 0.02 })),
+    ...caps.map((position, i) => ({ position, at: stepEnd(ISO_TRACE, 1 + 2 * Math.floor(i / 2)) })),
+    ...heads.map((position, i) => ({ position, at: stepEnd(ISO_TRACE, 2 + 2 * Math.floor(i / headsPerBranch)) })),
+  ];
+  return { segs, glows };
+}
 
 interface Dom {
   svg: SVGSVGElement;
@@ -111,6 +111,12 @@ function readDom(layer: HTMLElement): Dom {
  * (stageFrame.presence.isometric).
  */
 export function IsoExport({ progress }: MepBuildProps) {
+  const L = useLevel1();
+  return <IsoBuild key={L.keys.sprinkler} L={L} progress={progress} />;
+}
+
+function IsoBuild({ L, progress }: MepBuildProps & { L: Level1 }) {
+  const { segs: SEG, glows: GLOWS } = useMemo(() => traceOf(L), [L]);
   const group = useRef<Group>(null);
   const trace = useRef<InstancedMesh>(null);
   const state = useRef({ p: -1, presence: -1, m: new Matrix4(), v: new Vector3(), corners: makeCorners() });
@@ -126,7 +132,8 @@ export function IsoExport({ progress }: MepBuildProps) {
     [],
   );
 
-  const getDom = useLazyDomLayer(isoSvgMarkup, readDom);
+  const markup = useCallback(() => isoSvgMarkup(L), [L]);
+  const getDom = useLazyDomLayer(markup, readDom, L.keys.sprinkler);
 
   useEffect(() => () => traceMaterial.dispose(), [traceMaterial]);
 
@@ -173,13 +180,13 @@ export function IsoExport({ progress }: MepBuildProps) {
     s.presence = presence;
     if (!shown) return;
 
-    ISO_SEGMENTS.forEach((sg, i) => dash(d.segs[i], easeInOut(stepT(p, ISO_DRAW, sg.step))));
+    SEG.forEach((sg, i) => dash(d.segs[i], easeInOut(stepT(p, ISO_DRAW, sg.step))));
     for (const { el, step } of d.steps) {
       const end = stepEnd(ISO_DRAW, step);
       setAttr(el, "opacity", seg(p, end - 0.02, end + 0.02).toFixed(3));
     }
     setAttr(d.dims, "opacity", easeOut(seg(p, ...ISO_DIMS)).toFixed(3));
-    ISO_BOM.forEach((_, i) => {
+    Array.from({ length: ISO_BOM_ROWS }).forEach((_, i) => {
       const [a, b] = bomRowWindow(i);
       const t = seg(p, a, b);
       setAttr(d.bom[i].row, "opacity", easeOut(t).toFixed(3));

@@ -6,8 +6,8 @@ import { pluginById, pluginsSection, type PluginId } from "@/lib/content";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { MOBILE_QUERY, REDUCED_MOTION_QUERY, STACKED_LAYOUT_QUERY } from "@/lib/hooks";
 import { CHAPTER_BUILD, CHAPTER_ORDER, chapterBuild, PIN } from "@/lib/journey";
-import { hangerCount } from "@/lib/mep";
-import { placedAt, type BuiltSystems } from "@/lib/mepSchedule";
+import { defaultLevel1 } from "@/lib/level1";
+import { demoStat, placedAt, type BuiltSystems } from "@/lib/mepSchedule";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/Button";
@@ -27,11 +27,8 @@ function builtBefore(index: number): BuiltSystems {
   return { sprinkler: before.includes("sprinkler"), electrical: before.includes("electrical") };
 }
 
-/** Stat line under the panel; hangers depend on which systems the story has built so far. */
-function statFor(id: PluginId, index: number): string | null {
-  if (id !== "hangers") return pluginById(id).demoStat;
-  return pluginsSection.hangersStat(hangerCount(builtBefore(index)));
-}
+/** Stat line under the panel (the story always shows the demo rules); hangers depend on what it has built so far. */
+const statFor = (id: PluginId, index: number) => demoStat(defaultLevel1(), id, builtBefore(index));
 
 /**
  * One pinned, scrubbed chapter per plugin (CLAUDE.md §5.4). While the section
@@ -53,7 +50,7 @@ export function PluginChapter({ id, index }: { id: PluginId; index: number }) {
   const plugin = pluginById(id);
   const total = CHAPTER_ORDER.length;
   const stat = statFor(id, index);
-  const counterTotal = placedAt(id, 1, builtBefore(index)).total;
+  const counterTotal = placedAt(defaultLevel1(), id, 1, builtBefore(index)).total;
 
   useGSAP(
     () => {
@@ -65,7 +62,7 @@ export function PluginChapter({ id, index }: { id: PluginId; index: number }) {
       let shown = -1;
       // Text only changes when an element lands (never per frame through React).
       const setCount = (buildProgress: number) => {
-        const { placed } = placedAt(id, buildProgress, built);
+        const { placed } = placedAt(defaultLevel1(), id, buildProgress, built);
         if (placed === shown || !count) return;
         shown = placed;
         count.textContent = String(placed);

@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { explore, phases, planView as planCopy, pluginById, pluginsSection, type PluginId } from "@/lib/content";
+import { explore, phases, planView as planCopy, pluginById, pluginsSection, properties, type PluginId } from "@/lib/content";
+import { useFinePointer } from "@/lib/hooks";
 import { CHAPTER_ORDER } from "@/lib/journey";
-import { hangerCount } from "@/lib/mep";
+import { useLevel1 } from "@/lib/level1";
+import { demoStat } from "@/lib/mepSchedule";
 import { isPlanPlugin } from "@/lib/plan";
+import { firstOf } from "@/lib/properties";
 import { useAppStore } from "@/lib/store";
 import { PanelSchedule } from "@/components/ui/PanelSchedule";
-import { goFloor, nextPlugin, setPlanView } from "./ExploreController";
+import { goFloor, nextPlugin, setPlanView, visibleNow } from "./ExploreController";
+import { inspect } from "./PropertiesPanel";
 import { PackageTools } from "@/components/ui/PackageTools";
 import { RunDialog } from "./RunDialog";
 
@@ -24,6 +28,9 @@ export function SidePanel() {
   const built = useAppStore((s) => s.built);
   const tour = useAppStore((s) => s.tourActive);
   const openVideo = useAppStore((s) => s.openVideo);
+  const kiosk = useAppStore((s) => s.kiosk);
+  const L = useLevel1();
+  const fine = useFinePointer();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Keep showing the last plugin while the panel slides out.
@@ -41,11 +48,9 @@ export function SidePanel() {
   const plugin = pluginById(shown);
   const index = CHAPTER_ORDER.indexOf(shown);
   const next = pluginById(CHAPTER_ORDER[(index + 1) % CHAPTER_ORDER.length]);
-  const stat = !built[shown]
-    ? null
-    : shown === "hangers"
-      ? pluginsSection.hangersStat(hangerCount({ sprinkler: built.sprinkler, electrical: built.electrical }))
-      : plugin.demoStat;
+  const stat = !built[shown] ? null : demoStat(L, shown, { sprinkler: built.sprinkler, electrical: built.electrical });
+  // Systems whose elements can be inspected once they are in the model.
+  const inspectable = (shown === "sprinkler" || shown === "hangers" || shown === "electrical" || shown === "annotation") && built[shown];
 
   return (
     <section
@@ -116,6 +121,12 @@ export function SidePanel() {
       <p aria-live="polite" className="mt-4 min-h-[1.4em] font-mono text-[11px] text-white/75">
         {stat}
       </p>
+      {inspectable && (
+        <p className="mt-1 flex items-center gap-2 font-mono text-[11px] text-cyan-300/90">
+          <span aria-hidden className="size-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_var(--cyan-300)]" />
+          {kiosk || !fine ? explore.pickTouchHint : explore.pickHint}
+        </p>
+      )}
 
       <div className="mt-4 flex flex-wrap gap-2">
         <PanelButton onClick={nextPlugin} accent>
@@ -125,6 +136,14 @@ export function SidePanel() {
             <path d="M6 3l5 5-5 5" />
           </svg>
         </PanelButton>
+        {inspectable && (
+          <PanelButton onClick={() => inspect(firstOf(L, shown === "annotation" ? "annotation" : shown, visibleNow()))}>
+            <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 stroke-current" fill="none" strokeWidth="1.5">
+              <path d="M2.5 2.5h11v11h-11zM5 6h6M5 8.5h6M5 11h3.5" />
+            </svg>
+            {properties.inspect}
+          </PanelButton>
+        )}
         <PanelButton onClick={() => openVideo(shown)}>
           <svg aria-hidden viewBox="0 0 16 16" className="size-3 fill-current">
             <path d="M4 2.5v11l9-5.5z" />

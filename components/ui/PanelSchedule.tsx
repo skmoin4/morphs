@@ -2,25 +2,29 @@
 
 import { useEffect, useRef } from "react";
 import { panelSchedule as T, phases, planView } from "@/lib/content";
-import { ELECTRICAL } from "@/lib/mep";
-import { dropStart, ELECTRICAL_FIXTURES, fixturePowered } from "@/lib/mepSchedule";
+import { derive, useLevel1 } from "@/lib/level1";
+import type { Level1 } from "@/lib/mep";
+import { circuitNumbered, fixturePowered } from "@/lib/mepSchedule";
 import { stageFrame } from "@/lib/stage";
 
-const { circuits, fixtureZs } = ELECTRICAL;
-const PER_CIRCUIT = fixtureZs.length;
 const PHASES = phases.map((p) => p.id);
-/** Full load per phase once everything is wired (bars are drawn against the heaviest). */
-const FULL = PHASES.map((ph) => circuits.filter((c) => c.phase === ph).length * PER_CIRCUIT * T.fixtureWatts);
-const MAX = Math.max(...FULL);
-const POWERED_AT = ELECTRICAL_FIXTURES.map((_, i) => fixturePowered(i));
+
+/** Fixed per layout: powering times, and the heaviest phase once all is wired (bars are drawn against it). */
+const scheduleBasis = derive((L: Level1) => {
+  const full = PHASES.map((ph) =>
+    L.circuits.filter((c) => c.phase === ph).reduce((sum, c) => sum + c.fixtures.length * T.fixtureWatts, 0),
+  );
+  return { max: Math.max(...full), poweredAt: L.fixtures.map((_, i) => fixturePowered(L, i)) };
+});
 
 /** What the schedule shows at electrical build progress p. */
-function scheduleAt(p: number) {
-  const rows = circuits.map((c, ci) => {
-    const fixtures = ELECTRICAL_FIXTURES.filter((f, i) => f.circuit === ci && p >= POWERED_AT[i]).length;
-    return { numbered: p >= dropStart(ci, Math.max(...fixtureZs)), fixtures, load: fixtures * T.fixtureWatts };
+function scheduleAt(L: Level1, p: number) {
+  const { poweredAt } = scheduleBasis(L);
+  const rows = L.circuits.map((c, ci) => {
+    const fixtures = c.fixtures.filter((i) => p >= poweredAt[i]).length;
+    return { numbered: p >= circuitNumbered(L, ci), fixtures, of: c.fixtures.length, load: fixtures * T.fixtureWatts };
   });
-  const totals = PHASES.map((ph) => rows.reduce((sum, r, ci) => sum + (circuits[ci].phase === ph ? r.load : 0), 0));
+  const totals = PHASES.map((ph) => rows.reduce((sum, r, ci) => sum + (L.circuits[ci].phase === ph ? r.load : 0), 0));
   return { rows, totals };
 }
 
@@ -32,6 +36,8 @@ function scheduleAt(p: number) {
  */
 export function PanelSchedule({ className = "" }: { className?: string }) {
   const root = useRef<HTMLDivElement>(null);
+  // A new "fixtures per circuit" rule changes the rows: the table re-renders and repaints.
+  const L = useLevel1();
 
   useEffect(() => {
     const el = root.current;
@@ -45,16 +51,17 @@ export function PanelSchedule({ className = "" }: { className?: string }) {
       const p = stageFrame.mep.electrical.current;
       if (p !== last) {
         last = p;
-        const { rows: data, totals } = scheduleAt(p);
+        const { rows: data, totals } = scheduleAt(L, p);
+        const { max } = scheduleBasis(L);
         data.forEach((r, i) => {
           const row = rows[i];
           row.dataset.on = String(r.numbered);
           const [fixtures, load] = row.querySelectorAll<HTMLElement>("[data-cell]");
-          fixtures.textContent = r.numbered ? `${r.fixtures} / ${PER_CIRCUIT}` : T.pending;
+          fixtures.textContent = r.numbered ? `${r.fixtures} / ${r.of}` : T.pending;
           load.textContent = r.numbered ? T.watts(r.load) : T.pending;
         });
         totals.forEach((w, i) => {
-          bars[i].style.transform = `scaleX(${w / MAX})`;
+          bars[i].style.transform = `scaleX(${max > 0 ? w / max : 0})`;
           sums[i].textContent = T.watts(w);
         });
       }
@@ -70,7 +77,7 @@ export function PanelSchedule({ className = "" }: { className?: string }) {
       io.disconnect();
       cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [L]);
 
   return (
     <div ref={root} className={`panel-schedule rounded-2xl border border-white/10 bg-ink-950/55 font-mono text-[11px] ${className}`}>
@@ -96,12 +103,12 @@ export function PanelSchedule({ className = "" }: { className?: string }) {
           </tr>
         </thead>
         <tbody>
-          {circuits.map((c) => {
+          {L.circuits.map((c) => {
             const hex = phases.find((p) => p.id === c.phase)?.hex;
             return (
-              <tr key={c.x} data-row data-on="false" className="panel-schedule-row border-t border-white/5 text-white/90">
+              <tr key={c.number} data-row data-on="false" className="panel-schedule-row border-t border-white/5 text-white/90">
                 <th scope="row" className="py-1 pl-3.5 font-normal">
-                  {planView.circuit(circuits.indexOf(c) + 1)}
+                  {planView.circuit(c.number)}
                 </th>
                 <td className="py-1">
                   <span className="inline-flex items-center gap-1.5">

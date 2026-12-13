@@ -8,6 +8,7 @@ import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
 import { LEVEL } from "@/lib/mep";
 import { stageFrame } from "@/lib/stage";
 import { useAppStore } from "@/lib/store";
+import { ElementPicker, SelectionBoxes } from "../explore/ElementPicker";
 import { Ceiling } from "../scene/Ceiling";
 import { planAnchor } from "../plan/PlanView";
 import { Annotation } from "./Annotation";
@@ -49,6 +50,7 @@ function Services() {
       <Hangers progress={hangers} sprinkler={sprinkler} electrical={electrical} />
       <Electrical progress={electrical} />
       <Annotation progress={annotation} />
+      <SelectionBoxes />
     </group>
   );
 }
@@ -150,6 +152,7 @@ export function MepLevel() {
       <IsoExport progress={stageFrame.mep.isometric} />
       <ProSheets progress={stageFrame.mep.productivity} />
       <Presence />
+      <ElementPicker />
     </group>
   );
 }

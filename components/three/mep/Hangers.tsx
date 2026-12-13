@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { BoxGeometry, CylinderGeometry, Matrix4, TorusGeometry, type Group, type InstancedMesh } from "three";
-import { DUCTS, ELECTRICAL, LEVEL, SPRINKLER } from "@/lib/mep";
+import { useLevel1 } from "@/lib/level1";
+import { HANGER_SHAPE, LEVEL, SPRINKLER, type Level1 } from "@/lib/mep";
 import {
-  HANGER_PLAN,
   HANGER_ROD,
   HANGER_SNAP,
   hangerGate,
@@ -31,31 +31,24 @@ interface HangerDef {
   bar?: number;
 }
 
-/** Geometry per service; the order and timing come from HANGER_PLAN (lib/mepSchedule.ts). */
-const SHAPE: Record<Kind, Omit<HangerDef, "kind" | "x">> = {
-  duct: {
-    z: DUCTS.main.z,
-    rods: [-0.62, 0.62],
-    // Bar sits just under the duct.
-    rodLength: LEVEL.slabY - (DUCTS.main.y - DUCTS.main.height / 2) + 0.04,
-    bar: 1.5,
-  },
-  pipe: { z: SPRINKLER.main.z, rods: [0], rodLength: LEVEL.slabY - SPRINKLER.main.y - 0.08 },
-  tray: { z: ELECTRICAL.tray.z, rods: [-0.32, 0.32], rodLength: LEVEL.slabY - ELECTRICAL.tray.y + 0.03, bar: 0.8 },
-};
-const DEFS: HangerDef[] = HANGER_PLAN.map(({ kind, x }) => ({ kind, x, ...SHAPE[kind] }));
-/** Flash where the support lands: the trapeze bar or the clevis on the pipe. */
-const GLOWS = DEFS.map((d, i) => ({
-  position: [d.x, d.kind === "pipe" ? SPRINKLER.main.y : LEVEL.slabY - d.rodLength, d.z] as const,
-  at: hangerPlaced(i),
-}));
+/** Every hanger of a layout with its geometry, and the rods / bars / rings to instance. */
+function hangerParts(L: Level1) {
+  const defs: HangerDef[] = L.hangers.map(({ kind, x }) => ({ kind, x, ...HANGER_SHAPE[kind] }));
+  return {
+    defs,
+    /** Flash where the support lands: the trapeze bar or the clevis on the pipe. */
+    glows: defs.map((d, i) => ({
+      position: [d.x, d.kind === "pipe" ? SPRINKLER.main.y : LEVEL.slabY - d.rodLength, d.z] as const,
+      at: hangerPlaced(L, i),
+    })),
+    rods: defs.flatMap((d, i) => d.rods.map((dz) => ({ i, dz }))),
+    bars: defs.flatMap((d, i) => (d.bar ? [{ i, length: d.bar }] : [])),
+    rings: defs.flatMap((d, i) => (d.kind === "pipe" ? [{ i }] : [])),
+  };
+}
 
 /** Blueprint → steel: the front trails the placement sweep along x. */
 const SWEEP = { start: 0.2, x0: -10, x1: 10.6 } as const;
-
-const RODS = DEFS.flatMap((d, i) => d.rods.map((dz) => ({ i, dz })));
-const BARS = DEFS.flatMap((d, i) => (d.bar ? [{ i, length: d.bar }] : []));
-const RINGS = DEFS.flatMap((d, i) => (d.kind === "pipe" ? [{ i }] : []));
 
 // Rods hang down from their top anchor; bars / rings are centred.
 const rodGeo = new CylinderGeometry(0.016, 0.016, 1, 6).translate(0, -0.5, 0);
@@ -74,7 +67,13 @@ interface HangersProps extends MepBuildProps {
  * rings snap in under the duct, the sprinkler main and the cable tray, in one
  * sweep along the building. Only systems that are already built get hangers.
  */
-export function Hangers({ progress, sprinkler, electrical }: HangersProps) {
+export function Hangers(props: HangersProps) {
+  const L = useLevel1();
+  return <HangersBuild key={L.keys.hangers} L={L} {...props} />;
+}
+
+function HangersBuild({ L, progress, sprinkler, electrical }: HangersProps & { L: Level1 }) {
+  const { defs: DEFS, glows: GLOWS, rods: RODS, bars: BARS, rings: RINGS } = useMemo(() => hangerParts(L), [L]);
   const group = useRef<Group>(null);
   const rods = useRef<InstancedMesh>(null);
   const plates = useRef<InstancedMesh>(null);
@@ -96,9 +95,9 @@ export function Hangers({ progress, sprinkler, electrical }: HangersProps) {
 
     // System gate: fades the hangers of a system in as it finishes building.
     const gate = (kind: Kind) => hangerGate(kind, sp, el);
-    const rodT = (i: number) => easeOut(seg(p, startOf(i), startOf(i) + HANGER_ROD)) * gate(DEFS[i].kind);
+    const rodT = (i: number) => easeOut(seg(p, startOf(L, i), startOf(L, i) + HANGER_ROD)) * gate(DEFS[i].kind);
     const snapT = (i: number) =>
-      backOut(seg(p, startOf(i) + HANGER_SNAP[0], startOf(i) + HANGER_SNAP[1])) * gate(DEFS[i].kind);
+      backOut(seg(p, startOf(L, i) + HANGER_SNAP[0], startOf(L, i) + HANGER_SNAP[1])) * gate(DEFS[i].kind);
     const m = s.m;
 
     RODS.forEach(({ i, dz }, r) => {

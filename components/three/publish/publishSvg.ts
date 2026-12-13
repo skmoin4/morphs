@@ -1,8 +1,8 @@
 import { phases, publishView } from "@/lib/content";
 import { DESIGN_DOORS, DESIGN_WALLS } from "@/lib/design";
-import { ISO_SEGMENTS, isoProject } from "@/lib/iso";
-import { DUCTS, ELECTRICAL, HANGERS, SPRINKLER } from "@/lib/mep";
-import { PLAN_RAILS, PLAN_TAGS } from "@/lib/plan";
+import { isoModel, isoProject } from "@/lib/iso";
+import { DUCTS, ELECTRICAL, SPRINKLER, type Level1 } from "@/lib/mep";
+import { PLAN_RAILS, PLAN_TAGS, planTagAnchors } from "@/lib/plan";
 import { WARNINGS } from "@/lib/publish";
 
 /**
@@ -50,14 +50,13 @@ function architecture(strong: boolean): string {
   return out.join("");
 }
 
-function sprinkler(): string {
+function sprinkler(L: Level1): string {
   const red = "#FF4D4D";
-  const { main, branches, headZs } = SPRINKLER;
+  const { main } = SPRINKLER;
+  const { branchXs, z0, z1, heads } = L.sprinkler;
   const out = [line(main.x0, main.z, main.x1, main.z, red, 0.22)];
-  for (const x of branches.xs) {
-    out.push(line(x, branches.z0, x, branches.z1, red, 0.12));
-    for (const z of headZs) out.push(`<circle cx="${x}" cy="${z}" r="0.28" stroke="${red}" stroke-width="0.1"/>`);
-  }
+  for (const x of branchXs) out.push(line(x, z0, x, z1, red, 0.12));
+  for (const h of heads) out.push(`<circle cx="${h.x}" cy="${h.z}" r="0.28" stroke="${red}" stroke-width="0.1"/>`);
   return out.join("");
 }
 
@@ -72,39 +71,48 @@ function ducts(): string {
   return out.join("");
 }
 
-function hangers(): string {
+function hangers(L: Level1): string {
   const steel = "#9FB3C1";
-  return HANGERS.duct.map((x) => line(x, DUCTS.main.z - 0.85, x, DUCTS.main.z + 0.85, steel, 0.16)).join("");
+  return L.hangers
+    .filter((h) => h.kind === "duct")
+    .map(({ x }) => line(x, DUCTS.main.z - 0.85, x, DUCTS.main.z + 0.85, steel, 0.16))
+    .join("");
 }
 
-function electrical(): string {
+function electrical(L: Level1): string {
   const amber = AMBER;
-  const { tray, circuits, fixtureZs, fixture } = ELECTRICAL;
+  const { tray, fixture } = ELECTRICAL;
   const out = [rect(tray.x0, tray.z - tray.width / 2, tray.x1, tray.z + tray.width / 2, amber, 0.1, "rgba(255,181,71,0.2)")];
   const phase = Object.fromEntries(phases.map((p) => [p.id, p.hex])) as Record<string, string>;
-  for (const c of circuits) {
-    out.push(line(c.x + 0.6, tray.z, c.x + 0.6, Math.min(...fixtureZs), phase[c.phase], 0.09));
-    for (const z of fixtureZs) {
-      out.push(rect(c.x - fixture.width / 2, z - fixture.depth / 2, c.x + fixture.width / 2, z + fixture.depth / 2, amber, 0.1, "rgba(255,181,71,0.35)"));
-    }
+  // Wiring beside the fixtures: home run from the tray, then fixture to fixture.
+  for (const c of L.circuits) {
+    const f = (i: number) => L.fixtures[i];
+    const root = f(c.fixtures[0]);
+    out.push(line(root.x + 0.6, tray.z, root.x + 0.6, root.z, phase[c.phase], 0.09));
+    for (const e of c.edges) out.push(line(f(e.from).x + 0.6, f(e.from).z, f(e.to).x + 0.6, f(e.to).z, phase[c.phase], 0.09));
+  }
+  for (const { x, z } of L.fixtures) {
+    out.push(rect(x - fixture.width / 2, z - fixture.depth / 2, x + fixture.width / 2, z + fixture.depth / 2, amber, 0.1, "rgba(255,181,71,0.35)"));
   }
   return out.join("");
 }
 
-function tags(): string {
+function tags(L: Level1): string {
   const cyan = "#6FE3FF";
-  return PLAN_TAGS.map((t) => {
+  const anchors = planTagAnchors(L);
+  return PLAN_TAGS.map((t, i) => {
     const z = PLAN_RAILS[t.rail];
     const dz = t.rail === "north" ? 0.4 : -0.4;
     return (
-      line(t.anchor[0], t.anchor[1], t.slot, z + dz, cyan, 0.06) +
+      line(anchors[i][0], anchors[i][1], t.slot, z + dz, cyan, 0.06) +
       rect(t.slot - 1.6, z - 0.4, t.slot + 1.6, z + 0.4, cyan, 0.08, "rgba(111,227,255,0.18)")
     );
   }).join("");
 }
 
-function isometric(): string {
+function isometric(L: Level1): string {
   // Iso units are metres too; centred and scaled into the plan box.
+  const ISO_SEGMENTS = isoModel(L).segments;
   const pts = ISO_SEGMENTS.flatMap((s) => [isoProject(s.from), isoProject(s.to)]);
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
@@ -120,20 +128,20 @@ function isometric(): string {
 }
 
 /** Drawing per sheet, in publishView.sheets order. */
-const DRAWINGS = [
+const DRAWINGS: ((L: Level1) => string)[] = [
   () => architecture(true),
-  () => architecture(false) + sprinkler(),
-  () => architecture(false) + ducts() + hangers(),
-  () => architecture(false) + electrical(),
-  () => architecture(false) + ducts() + sprinkler() + tags(),
-  () => isometric(),
+  (L: Level1) => architecture(false) + sprinkler(L),
+  (L: Level1) => architecture(false) + ducts() + hangers(L),
+  (L: Level1) => architecture(false) + electrical(L),
+  (L: Level1) => architecture(false) + ducts() + sprinkler(L) + tags(L),
+  (L: Level1) => isometric(L),
 ];
 
 /* Drawing box: model metres x -13..13, z -10.5..10.5 → sheet px. */
 const BOX = { x0: 40, x1: 1374, y0: 40, y1: 800 };
 const K = Math.min((BOX.x1 - BOX.x0) / 26, (BOX.y1 - BOX.y0) / 21);
 
-export function sheetMarkup(i: number): string {
+export function sheetMarkup(i: number, L: Level1): string {
   const { w, h } = SHEET_SVG;
   const sheet = publishView.sheets[i];
   const files = publishView.formats.map((f) => `${sheet.number}.${f.toLowerCase()}`).join("  ·  ");
@@ -141,7 +149,7 @@ export function sheetMarkup(i: number): string {
     `<svg class="plan-svg" xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none">`,
     `<rect x="0" y="0" width="${w}" height="${h}" rx="16" fill="rgba(16,34,46,0.97)" stroke="rgba(245,248,250,0.8)" stroke-width="10"/>`,
     `<rect x="26" y="26" width="${w - 52}" height="${h - 52}" stroke="rgba(232,244,255,0.28)" stroke-width="4"/>`,
-    `<g transform="translate(${(BOX.x0 + BOX.x1) / 2} ${(BOX.y0 + BOX.y1) / 2}) scale(${K.toFixed(3)})" stroke-linecap="round">${DRAWINGS[i]()}</g>`,
+    `<g transform="translate(${(BOX.x0 + BOX.x1) / 2} ${(BOX.y0 + BOX.y1) / 2}) scale(${K.toFixed(3)})" stroke-linecap="round">${DRAWINGS[i](L)}</g>`,
     `<path d="M22 820H${w - 22}" stroke="rgba(232,244,255,0.3)" stroke-width="2"/>`,
     text(60, 920, sheet.number, 92, INK, 'font-weight="700"'),
     text(470, 886, sheet.name, 46, INK),

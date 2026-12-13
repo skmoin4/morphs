@@ -7,6 +7,7 @@ import { exploreDom } from "@/lib/explore";
 import { useAppStore } from "@/lib/store";
 import { ExploreController } from "./ExploreController";
 import { HotspotButtons, HUD } from "./HUD";
+import { PickTooltip, PropertiesPanel } from "./PropertiesPanel";
 import { SidePanel } from "./SidePanel";
 
 /**
@@ -66,6 +67,8 @@ export function ExploreOverlay() {
           <HotspotButtons />
           <HUD />
           <SidePanel />
+          <PropertiesPanel />
+          <PickTooltip />
           <ExploreController />
         </div>
       )}

@@ -44,6 +44,18 @@ Please also confirm these claims, which appear across the site:
   - Please send a screenshot of each plugin's real dialog, so the fields and wording match.
   - _Today:_ sample fields that describe the demo model only (for example "Head family K80", "Spacing 3.0 × 3.0 m", "Mode Smart Loop").
 
+- [ ] **Design rules visitors can change.** In the Run window of Sprinkler Designer, MEP Hangers and Electrical Automation, a visitor can now change a rule and watch the plugin lay the system out again in 3D.
+  - Please confirm the rule names and send each plugin's default values and allowed range.
+  - _Today (sample values):_
+    - Sprinkler: max head spacing 2.4 to 4.2 m (demo 3.0 m), head family K80 / K160 / K240.
+    - Hangers: duct hanger spacing 1.2 to 2.5 m (demo 2.5 m), cable tray 1.5 to 3.0 m (demo 3.0 m). Pipe hangers stay between branch tees.
+    - Electrical: max fixtures per circuit 2 to 6 (demo 3).
+  - These are illustration rules for the demo model. They are not a code check (for example NFPA 13 coverage limits), and the site does not claim they are.
+
+- [ ] **Element properties (click any element).** Clicking or tapping a duct, pipe, sprinkler head, hanger, cable tray, light fixture or wire on Level 1 opens a Revit-style Properties panel: family, type, size, system, elevations (BOD), circuit and phase.
+  - Please send the family and type names your plugins use (for example your hanger and sprinkler family names, and the "Morph" naming), so the panel matches what a user sees in Revit.
+  - _Today:_ sample family and type names. Sizes and elevations are measured from the demo model.
+
 - [ ] **Plan view drawing (Electrical and Smart Annotation).** These two plugins are shown on a Level 1 plan, like a Revit plan view: Smart Loop wiring with R / Y / B phases and circuit tags, then Smart Annotation tags on two label rails.
   - Please send a plan of a real project (a PDF or a Revit screenshot is enough) if you want the drawing to match your own work, plus the tag and circuit naming you use.
   - _Today:_ a sample office layout (stair, lift, meeting rooms, pantry), panel "DB-L1" and 8 sample tags (for example "SA duct 1000×450, BOD +3225").
@@ -144,6 +156,8 @@ Every placeholder in the code is marked `TODO(client)`. Search for that marker t
 | Plugin text, sample-copy note                                       | `lib/content.ts` (`plugins`, `pluginsSection.sampleNote`)                              |
 | Tool library (79 tools, 4 packages)                                 | `lib/toolCatalog.ts`; section copy in `lib/content.ts` (`toolLibrary`)                 |
 | Plugin "Run" dialog fields                                          | `lib/content.ts` (`runDialog.settings`)                                                |
+| Design rules (names; values and ranges)                             | `lib/content.ts` (`runDialog.rules`); `lib/mep.ts` (`DEFAULT_RULES`, `RULE_OPTIONS`)   |
+| Properties panel (family and type names)                            | `lib/content.ts` (`properties`); parameters in `lib/properties.ts`                     |
 | Plan view text (titles, rooms, legend, tags)                        | `lib/content.ts` (`planView`, `annotationTags`); layout in `lib/plan.ts`               |
 | SmartDesign demo (CAD file / layer names, AHU zones)                | `lib/content.ts` (`designView`); layout and zones in `lib/design.ts`                   |
 | Isometric demo (sheet number, title block, BOM)                     | `lib/content.ts` (`isoView`); run and BOM quantities in `lib/iso.ts`                   |

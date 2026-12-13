@@ -762,6 +762,102 @@ html.explore-open {
   }
 }
 
+/* Design rule sliders in the plugin dialog (RuleControls): accent fill up to the value. */
+.rule-slider {
+  appearance: none;
+  background: transparent;
+  --track: 4px;
+}
+.rule-slider::-webkit-slider-runnable-track {
+  height: var(--track);
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--fill), rgba(255, 255, 255, 0.12) var(--fill));
+}
+.rule-slider::-moz-range-track {
+  height: var(--track);
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--fill), rgba(255, 255, 255, 0.12) var(--fill));
+}
+.rule-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: calc((var(--track) - 18px) / 2);
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--white);
+  box-shadow: 0 0 12px var(--accent);
+  transition: transform 0.2s var(--ease-expo-out);
+}
+.rule-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--white);
+  box-shadow: 0 0 12px var(--accent);
+}
+.rule-slider:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+.rule-slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+html[data-kiosk] .rule-slider {
+  height: 56px;
+  --track: 6px;
+}
+
+/* Properties palette (PropertiesPanel): slides in from its side. */
+.properties-panel {
+  animation: properties-in 0.45s var(--ease-expo-out);
+  /* A parameter table over bright plan line-work: a denser glass keeps it readable. */
+  background: rgba(7, 18, 25, 0.86);
+}
+@keyframes properties-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+@media (min-width: 768px) and (orientation: landscape) {
+  .properties-panel {
+    animation-name: properties-in-side;
+  }
+  @keyframes properties-in-side {
+    from {
+      opacity: 0;
+      transform: translateX(-24px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .properties-panel {
+    animation: none;
+  }
+}
+/* Name of the element under the mouse. */
+.pick-tooltip {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.pick-tooltip[data-on="true"] {
+  opacity: 1;
+}
+/* Selection on the plan drawing (PlanView). */
+.pl-pick {
+  fill: rgba(111, 227, 255, 0.16);
+  stroke: var(--cyan-300);
+  stroke-width: 0.07;
+}
+.pl-pick-hover {
+  fill: rgba(111, 227, 255, 0.06);
+  stroke: rgba(111, 227, 255, 0.55);
+  stroke-width: 0.05;
+}
+
 /* Hotspot: pulsing accent ring with its plugin name, pops in one by one. */
 .hotspot {
   position: absolute;

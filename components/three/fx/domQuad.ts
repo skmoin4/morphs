@@ -80,12 +80,19 @@ export interface DeferredDom<T> {
  * the main-thread work while the 3D compiles) and built either when the
  * browser is idle after the intro, or on first use, whichever comes first.
  * The returned getter builds when `build` is true and only peeks otherwise.
- * `create` must be stable (module-level or memoised).
+ * `create` must be stable (module-level or memoised). When `version` changes
+ * (the drawing's content changed, e.g. a design rule), the old DOM is
+ * dropped and the next build makes it afresh.
  */
-export function useDeferredDom<T>(create: (host: HTMLElement) => DeferredDom<T>) {
+export function useDeferredDom<T>(create: (host: HTMLElement) => DeferredDom<T>, version: string = "") {
   const gl = useThree((s) => s.gl);
   const introDone = useAppStore((s) => s.introDone);
   const built = useRef<DeferredDom<T> | null>(null);
+  const builtVersion = useRef(version);
+  const wanted = useRef(version);
+  useEffect(() => {
+    wanted.current = version;
+  }, [version]);
   useEffect(() => {
     const ref = built;
     return () => {
@@ -95,10 +102,15 @@ export function useDeferredDom<T>(create: (host: HTMLElement) => DeferredDom<T>)
   }, [gl]);
   const get = useCallback(
     (build: boolean): T | null => {
+      if (built.current && builtVersion.current !== wanted.current) {
+        built.current.dispose();
+        built.current = null;
+      }
       if (built.current) return built.current.value;
       const host = gl.domElement.parentElement;
       if (!build || !host) return null;
       built.current = create(host);
+      builtVersion.current = wanted.current;
       return built.current.value;
     },
     [gl, create],
@@ -121,7 +133,7 @@ export function useDeferredDom<T>(create: (host: HTMLElement) => DeferredDom<T>)
  * useDeferredDom for an SVG drawing layer: `markup` is its HTML, `read` picks
  * out the parts the component animates. Both must be stable (module-level).
  */
-export function useLazyDomLayer<T>(markup: () => string, read: (layer: HTMLElement) => T) {
+export function useLazyDomLayer<T>(markup: () => string, read: (layer: HTMLElement) => T, version = "") {
   const create = useCallback(
     (host: HTMLElement): DeferredDom<T> => {
       const { layer, dispose } = createDomLayer(host, markup());
@@ -129,7 +141,7 @@ export function useLazyDomLayer<T>(markup: () => string, read: (layer: HTMLEleme
     },
     [markup, read],
   );
-  return useDeferredDom(create);
+  return useDeferredDom(create, version);
 }
 
 const v = new Vector3();

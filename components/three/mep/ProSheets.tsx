@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Color, SpriteMaterial, Vector3, type Group, type Sprite } from "three";
 import { BUILDING } from "@/lib/building";
 import { PLUGIN_CAMERA } from "@/lib/camera";
 import { publishView } from "@/lib/content";
+import { useLevel1 } from "@/lib/level1";
+import type { Level1 } from "@/lib/mep";
 import {
   openWarnings,
   SHEET_SIZE,
@@ -107,7 +109,8 @@ interface Dom {
   sheets: { svg: SVGSVGElement; stamp: SVGElement }[];
 }
 
-const markup = () => cardMarkup() + publishView.sheets.map((_, i) => sheetMarkup(i)).join("");
+/** The card and the six sheets, drawn from the current layout (design rules change the drawings). */
+const markupFor = (L: Level1) => cardMarkup() + publishView.sheets.map((_, i) => sheetMarkup(i, L)).join("");
 
 function readDom(layer: HTMLElement): Dom {
   const svgs = [...layer.querySelectorAll<SVGSVGElement>(":scope > svg")];
@@ -134,7 +137,7 @@ export function ProSheets({ progress }: MepBuildProps) {
   const group = useRef<Group>(null);
   const warns = useRef<(Sprite | null)[]>([]);
   const oks = useRef<(Sprite | null)[]>([]);
-  const state = useRef({ p: -1, presence: -1, open: -1, corners: makeCorners() });
+  const state = useRef({ p: -1, presence: -1, open: -1, corners: makeCorners(), dom: null as unknown });
 
   const { warnMaterial, okMaterial } = useMemo(
     () => ({
@@ -154,7 +157,9 @@ export function ProSheets({ progress }: MepBuildProps) {
     [warnMaterial, okMaterial],
   );
 
-  const getDom = useLazyDomLayer(markup, readDom);
+  const L = useLevel1();
+  const markup = useCallback(() => markupFor(L), [L]);
+  const getDom = useLazyDomLayer(markup, readDom, L.keys.all);
 
   useFrame(({ camera, size }) => {
     const p = readProgress(progress);
@@ -167,6 +172,11 @@ export function ProSheets({ progress }: MepBuildProps) {
     g.visible = live;
     const d = getDom(live);
     if (!d) return;
+    if (d !== s.dom) {
+      // Redrawn for new rules: paint everything again.
+      s.dom = d;
+      s.p = -1;
+    }
     if (!live) {
       setVisible(d.card, false);
       for (const sh of d.sheets) setVisible(sh.svg, false);

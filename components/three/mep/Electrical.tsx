@@ -18,17 +18,16 @@ import {
   type InstancedMesh,
   type Mesh,
 } from "three";
-import { ELECTRICAL, LEVEL } from "@/lib/mep";
+import { useLevel1 } from "@/lib/level1";
+import { ELECTRICAL, LEVEL, wireOffset, type Level1 } from "@/lib/mep";
 import {
   DROP_DURATION,
-  ELECTRICAL_FIXTURES as FIXTURES,
   ELECTRICAL_TRAY as TRAY,
+  electricalSchedule,
   FIXTURE_SWITCH,
   dropStart,
   fixtureOnStart,
   fixtureWindow,
-  WIRE_DURATION,
-  wireStart,
 } from "@/lib/mepSchedule";
 import { radialGlowTexture } from "../scene/textures";
 import { MORPH_CHANNELS, setSweep } from "../fx/blueprint";
@@ -37,7 +36,7 @@ import { MorphSweep } from "./MorphSweep";
 import { backOut, easeInOut, readProgress, seg, visibleScale } from "./progress";
 import type { MepBuildProps } from "./types";
 
-const { tray, circuits, fixtureZs, fixture, wireY, wireStartZ } = ELECTRICAL;
+const { tray, fixture, wireY, wireStartZ } = ELECTRICAL;
 const TRAY_LENGTH = tray.x1 - tray.x0;
 const WIRE_RADIUS = 0.034;
 const RADIAL = 6;
@@ -76,14 +75,29 @@ function reveal(wire: Wire, t: number) {
   wire.geometry.setDrawRange(0, Math.floor(t * wire.segments) * RADIAL * 6);
 }
 
-const lastZ = Math.min(...fixtureZs);
-/** Main run: down out of the tray, then along the fixture column under the duct. */
-const runPoints = (x: number) => [
-  new Vector3(x, tray.y, wireStartZ),
-  new Vector3(x, wireY, wireStartZ),
-  new Vector3(x, wireY, lastZ),
-];
-// Build timeline: lib/mepSchedule.ts.
+/**
+ * Every wire run of the layout, in build order per circuit: the home run
+ * (down out of the tray, then along under the ceiling to the first fixture),
+ * then fixture to fixture. Plus one drop per fixture.
+ * Build timeline: lib/mepSchedule.ts (electricalSchedule).
+ */
+function wiresOf(L: Level1) {
+  return electricalSchedule(L).circuits.map((c, ci) => {
+    const off = wireOffset(ci);
+    const at = (i: number) => new Vector3(L.fixtures[i].x + off, wireY, L.fixtures[i].z + off);
+    return {
+      phase: L.circuits[ci].phase,
+      runs: c.runs.map((r) => {
+        const to = at(r.to);
+        const points =
+          r.from < 0
+            ? [new Vector3(to.x, tray.y, wireStartZ), new Vector3(to.x, wireY, wireStartZ), to]
+            : [at(r.from), to];
+        return { ...r, wire: tube(points) };
+      }),
+    };
+  });
+}
 
 /** Blueprint → metal: the front follows the circuits along x, each one just after its wire is drawn. */
 const SWEEP = { start: 0.7, x0: -11.6, x1: 11.6 } as const;
@@ -97,6 +111,12 @@ const CURRENT = [0.45, 0.6] as const;
  * moment its drop is connected.
  */
 export function Electrical({ progress }: MepBuildProps) {
+  const L = useLevel1();
+  return <ElectricalBuild key={L.keys.electrical} L={L} progress={progress} />;
+}
+
+function ElectricalBuild({ L, progress }: MepBuildProps & { L: Level1 }) {
+  const FIXTURES = L.fixtures;
   const group = useRef<Group>(null);
   const trayGroup = useRef<Group>(null);
   const frames = useRef<InstancedMesh>(null);
@@ -105,13 +125,14 @@ export function Electrical({ progress }: MepBuildProps) {
   const sparks = useRef<(Mesh | null)[]>([]);
   const state = useRef({ applied: -1, m: new Matrix4(), c: new Color(), p: new Vector3() });
 
-  const wires = useMemo(
+  const wires = useMemo(() => wiresOf(L), [L]);
+  const drops = useMemo(
     () =>
-      circuits.map((c) => ({
-        run: tube(runPoints(c.x)),
-        drops: fixtureZs.map((z) => tube([new Vector3(c.x, wireY, z), new Vector3(c.x, FIXTURE_TOP, z)])),
-      })),
-    [],
+      FIXTURES.map((f) => {
+        const off = wireOffset(f.circuit);
+        return tube([new Vector3(f.x + off, wireY, f.z + off), new Vector3(f.x + off, FIXTURE_TOP, f.z + off)]);
+      }),
+    [FIXTURES],
   );
   const haloMaterial = useMemo(
     () =>
@@ -125,11 +146,17 @@ export function Electrical({ progress }: MepBuildProps) {
   );
   useEffect(
     () => () => {
-      wires.forEach((w) => [w.run, ...w.drops].forEach((t) => t.geometry.dispose()));
+      wires.forEach((c) => c.runs.forEach((r) => r.wire.geometry.dispose()));
+      drops.forEach((d) => d.geometry.dispose());
+    },
+    [wires, drops],
+  );
+  useEffect(
+    () => () => {
       haloMaterial.map?.dispose();
       haloMaterial.dispose();
     },
-    [wires, haloMaterial],
+    [haloMaterial],
   );
 
   useFrame(() => {
@@ -150,23 +177,27 @@ export function Electrical({ progress }: MepBuildProps) {
       m.makeScale(k, k, k).setPosition(x, fixture.y, z);
       frames.current?.setMatrixAt(i, m);
       lenses.current?.setMatrixAt(i, m);
-      const on = seg(p, fixtureOnStart(i), fixtureOnStart(i) + FIXTURE_SWITCH);
+      const on = seg(p, fixtureOnStart(L, i), fixtureOnStart(L, i) + FIXTURE_SWITCH);
       lenses.current?.setColorAt(i, c.lerpColors(FIXTURE_OFF, FIXTURE_ON, on));
       const h = visibleScale(on);
       halos.current?.setMatrixAt(i, m.makeScale(h, 1, h).setPosition(x, HALO_Y, z));
       halos.current?.setColorAt(i, c.setScalar(0.55 * on));
+      reveal(drops[i], seg(p, dropStart(L, i), dropStart(L, i) + DROP_DURATION));
     });
 
     wires.forEach((w, ci) => {
-      const t = seg(p, wireStart(ci), wireStart(ci) + WIRE_DURATION);
-      reveal(w.run, t);
-      fixtureZs.forEach((z, di) => reveal(w.drops[di], seg(p, dropStart(ci, z), dropStart(ci, z) + DROP_DURATION)));
       // Bright tip travelling with the wire while it is being drawn.
-      const spark = sparks.current[ci];
-      if (spark) {
-        spark.visible = t > 0 && t < 1;
-        if (spark.visible) spark.position.copy(w.run.path.getPointAt(t, s.p));
+      let tip = false;
+      for (const r of w.runs) {
+        const t = seg(p, r.t0, r.t1);
+        reveal(r.wire, t);
+        if (t > 0 && t < 1) {
+          tip = true;
+          sparks.current[ci]?.position.copy(r.wire.path.getPointAt(t, s.p));
+        }
       }
+      const spark = sparks.current[ci];
+      if (spark) spark.visible = tip;
     });
 
     for (const mesh of [frames.current, lenses.current, halos.current]) {
@@ -195,11 +226,18 @@ export function Electrical({ progress }: MepBuildProps) {
 
       <MorphSweep channel={MORPH_CHANNELS.electrical} progress={progress} color="255,197,110" />
 
+      {drops.map((d, i) => (
+        <mesh
+          key={i}
+          geometry={d.geometry}
+          material={WIRE_MATERIALS[L.circuits[FIXTURES[i].circuit].phase]}
+          frustumCulled={false}
+        />
+      ))}
       {wires.map((w, ci) => (
         <group key={ci}>
-          <mesh geometry={w.run.geometry} material={WIRE_MATERIALS[circuits[ci].phase]} frustumCulled={false} />
-          {w.drops.map((d, di) => (
-            <mesh key={di} geometry={d.geometry} material={WIRE_MATERIALS[circuits[ci].phase]} frustumCulled={false} />
+          {w.runs.map((r, k) => (
+            <mesh key={k} geometry={r.wire.geometry} material={WIRE_MATERIALS[w.phase]} frustumCulled={false} />
           ))}
           <mesh
             ref={(el) => {

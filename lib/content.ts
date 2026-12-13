@@ -152,6 +152,9 @@ export const pluginsSection = {
   chapterLabel: "Plugin",
   /** Hangers stat depends on which systems the scene has built (lib/mep.ts hangerCount). */
   hangersStat: (count: number) => `In this demo: ${count} hangers placed`,
+  /** Sprinkler and electrical stats follow the demo rules (explore's plugin dialogs). */
+  sprinklerStat: (heads: number, branches: number) => `In this demo: ${heads} heads on ${branches} branch lines`,
+  electricalStat: (fixtures: number, circuits: number) => `In this demo: ${fixtures} light fixtures on ${circuits} circuits`,
   video: {
     close: "Close video",
     // TODO(client): screen recordings from Revit for each plugin.
@@ -193,7 +196,7 @@ export const plugins: Plugin[] = [
       "Built-in K80, K160 and K240 sprinkler families",
       "Pipe tags and quantities",
     ],
-    demoStat: "In this demo: 35 heads on 7 branch lines",
+    demoStat: null, // computed from the layout at runtime (pluginsSection.sprinklerStat)
     counterLabel: "Heads placed",
     demoVideo: null, // TODO(client): demo video
     toolPackage: null,
@@ -228,7 +231,7 @@ export const plugins: Plugin[] = [
       "R, Y and B phase colour tags on every wire",
       "Cable tray tags and hanger dimensions",
     ],
-    demoStat: "In this demo: 12 light fixtures on 4 circuits",
+    demoStat: null, // computed from the layout at runtime (pluginsSection.electricalStat)
     counterLabel: "Fixtures powered",
     demoVideo: null, // TODO(client): demo video
     toolPackage: null,
@@ -318,6 +321,14 @@ export const annotationTags = [
   { title: "L-05", detail: "Circuit Y" },
   { title: "SPK K80", detail: "Upright head" },
 ] as const;
+
+/** Tags on elements that change with the demo rules (explore's plugin dialogs). */
+export const ruleTagText = {
+  /** The fixture tag names the phase its circuit landed on. */
+  fixtureDetail: (phase: string) => `Circuit ${phase}`,
+  /** The head tag names the head family picked in the Sprinkler dialog. */
+  headTitle: (k: string) => `SPK ${k}`,
+} as const;
 
 /**
  * Plan view drawing of Level 1 (electrical and Smart Annotation). The room
@@ -461,6 +472,9 @@ export const explore = {
     sub: "Pick a system to watch its plugin lay it out.",
   },
   system: { back: "Back to Level 1", next: "Next plugin", phasesLabel: "Phase colours" },
+  /** Shown once a system is built: elements can be picked for their properties. */
+  pickHint: "Click any element for its properties",
+  pickTouchHint: "Tap any element for its properties",
   autoTour: "Auto tour",
   stopTour: "Stop tour",
   exit: "Exit 3D",
@@ -493,23 +507,15 @@ export const runDialog = {
       { label: "Element types", value: "Walls, doors, windows" },
       { label: "AHU parameter", value: "AHU tag" },
     ],
-    sprinkler: [
-      { label: "Head family", value: "K80" },
-      { label: "Spacing", value: "3.0 × 3.0 m" },
-      { label: "Branch lines", value: "7" },
-      { label: "Host", value: "Level 1 ceiling" },
-    ],
+    // Sprinkler, hangers and electrical: the rules the visitor can change are in `rules` below.
+    sprinkler: [{ label: "Host", value: "Level 1 ceiling" }],
     hangers: [
       { label: "Hanger types", value: "Trapeze, clevis" },
-      { label: "Services", value: "Duct, pipe, cable tray" },
-      { label: "Spacing", value: "By service type" },
       { label: "Family naming", value: "Morph" },
     ],
     electrical: [
       { label: "Mode", value: "Smart Loop" },
       { label: "Fixtures", value: "12 selected" },
-      { label: "Phases", value: "R · Y · B" },
-      { label: "Circuits", value: "4" },
     ],
     isometric: [
       { label: "Template", value: "A3 isometric, BOM" },
@@ -530,6 +536,141 @@ export const runDialog = {
       { label: "View", value: "Level 1 ceiling plan" },
     ],
   } satisfies Record<PluginId, readonly { label: string; value: string }[]>,
+  /**
+   * Design rules a visitor can change (sprinkler, hangers, electrical): the
+   * layout is worked out again and placed straight away. Ranges describe the
+   * demo model, not the plugins' limits.
+   * TODO(client): confirm the rule names, and send the plugins' default values.
+   */
+  rules: {
+    label: "Design rules",
+    hint: "Change a rule and the plugin places the layout again.",
+    reset: "Reset to demo rules",
+    sprinkler: {
+      spacing: "Max head spacing",
+      family: "Head family",
+      heads: "Heads",
+      branches: "Branch lines",
+      coverage: "Coverage per head",
+      clearance: "Clear of lights and duct",
+    },
+    hangers: {
+      duct: "Duct, max spacing",
+      tray: "Tray, max spacing",
+      pipe: "Pipe",
+      pipeValue: "Between branch tees",
+      total: "Hangers",
+      fittings: "Fittings",
+      fittingsValue: "Kept clear",
+    },
+    electrical: {
+      perCircuit: "Max fixtures per circuit",
+      circuits: "Circuits",
+      balance: "Phase balance",
+      balanceValue: "Least loaded phase first",
+    },
+    metres: (v: number) => `${v.toFixed(1)} m`,
+    mm: (v: number) => `${Math.round(v * 1000)} mm`,
+    area: (v: number) => `${v.toFixed(1)} m²`,
+    count: (v: number) => String(v),
+  },
+} as const;
+
+/**
+ * Properties palette in explore mode: click (or tap) a duct, pipe, head,
+ * hanger, tray, light fixture or wire on Level 1 and its properties show the
+ * way Revit lists them. Every value is measured from the demo model
+ * (lib/properties.ts).
+ * TODO(client): family and type names are samples; send the names MorphLab's families use.
+ */
+export const properties = {
+  title: "Properties",
+  close: "Close properties",
+  prev: "Previous element",
+  next: "Next element",
+  position: (i: number, n: number) => `${i} of ${n}`,
+  inspect: "Inspect elements",
+  note: "Demo model values",
+  level: "Level 1",
+  groups: {
+    constraints: "Constraints",
+    mechanical: "Mechanical",
+    fire: "Fire Protection",
+    electrical: "Electrical",
+    dimensions: "Dimensions",
+    rules: "MorphLab rules",
+    identity: "Identity Data",
+  },
+  labels: {
+    level: "Reference Level",
+    bottom: "Bottom Elevation",
+    middle: "Middle Elevation",
+    elevation: "Elevation from Level",
+    host: "Host",
+    system: "System Classification",
+    systemName: "System Name",
+    size: "Size",
+    diameter: "Diameter",
+    width: "Width",
+    height: "Height",
+    length: "Length",
+    kFactor: "K-factor",
+    coverage: "Coverage area",
+    branch: "Branch line",
+    headsOnBranch: "Heads on branch",
+    placement: "Placement",
+    supports: "Supports",
+    rodLength: "Rod length",
+    spacing: "Spacing to next",
+    maxSpacing: "Max spacing",
+    panel: "Panel",
+    circuit: "Circuit Number",
+    phase: "Phase",
+    load: "Apparent load",
+    fixtures: "Fixtures on circuit",
+    maxPerCircuit: "Max fixtures per circuit",
+    wiring: "Wiring",
+    serviceType: "Service Type",
+    mark: "Mark",
+  },
+  values: {
+    supplyAir: "Supply Air",
+    fireWet: "Fire Protection Wet",
+    lighting: "Lighting",
+    ceiling: "Level 1 ceiling",
+    slab: "Level 2 slab",
+    onGrid: "On the spacing grid",
+    nudged: "Moved clear of a light or the duct",
+    smartLoop: "Smart Loop",
+  },
+  /** Revit category, family and type per element kind (sample names). */
+  types: {
+    ductMain: { category: "Ducts", family: "Rectangular Duct", type: "Morph Radius Elbows" },
+    ductBranch: { category: "Ducts", family: "Rectangular Duct", type: "Morph Radius Elbows" },
+    diffuser: { category: "Air Terminals", family: "Supply Diffuser", type: "600×600" },
+    sprinklerMain: { category: "Pipes", family: "Pipe Types", type: "Morph Sprinkler Steel" },
+    sprinklerBranch: { category: "Pipes", family: "Pipe Types", type: "Morph Sprinkler Steel" },
+    head: { category: "Sprinklers", family: "Morph Sprinkler" },
+    trapeze: { category: "Generic Models", family: "Morph_Hanger_Trapeze" },
+    clevis: { category: "Generic Models", family: "Morph_Hanger_Clevis" },
+    tray: { category: "Cable Trays", family: "Cable Tray with Fittings", type: "Morph Perforated" },
+    fixture: { category: "Lighting Fixtures", family: "LED Panel", type: "600×1200" },
+    wire: { category: "Wires", family: "Wire", type: "Morph Lighting" },
+  },
+  /** Short names (hover tooltip, palette header). */
+  names: {
+    ductMain: "SA duct 1000×450",
+    ductBranch: "SA duct 500×350",
+    diffuser: "Supply diffuser 600×600",
+    sprinklerMain: "SP main Ø65",
+    sprinklerBranch: (n: number) => `SP branch Ø25, BL-${String(n).padStart(2, "0")}`,
+    head: (k: string, n: number) => `Sprinkler ${k}, SPK-${String(n).padStart(3, "0")}`,
+    hanger: (kind: "duct" | "pipe" | "tray", n: number) =>
+      `${{ duct: "Duct trapeze", pipe: "Pipe clevis", tray: "Tray trapeze" }[kind]}, HGR-${String(n).padStart(2, "0")}`,
+    tray: "Cable tray 450×100",
+    fixture: (mark: string) => `LED panel ${mark}`,
+    wire: (circuit: string, phase: string) => `Wire ${circuit}, ${phase} phase`,
+  },
 } as const;
 
 /** Exhibition kiosk (/kiosk): attract loop and start-up screens. */

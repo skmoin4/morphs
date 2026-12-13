@@ -21,6 +21,7 @@ export function HUD() {
   const arrived = useAppStore((s) => s.arrived);
   const tour = useAppStore((s) => s.tourActive);
   const kiosk = useAppStore((s) => s.kiosk);
+  const picked = useAppStore((s) => s.selected !== null);
   const fine = useFinePointer();
   const isMobile = useIsMobile();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -37,6 +38,8 @@ export function HUD() {
   const touchCopy = kiosk || !fine;
   const sub = state === "exterior" && touchCopy ? explore.exterior.touchSub : copy.sub;
   const showTitle = state !== "system";
+  // The Properties palette opens where the floor title sits: the title steps aside (still read out).
+  const titleOnScreen = showTitle && !picked;
 
   return (
     <>
@@ -60,14 +63,14 @@ export function HUD() {
             id="explore-title"
             tabIndex={-1}
             className={
-              showTitle
+              titleOnScreen
                 ? "mt-3 text-xl leading-tight font-semibold tracking-tight sm:text-3xl"
                 : "sr-only"
             }
           >
             {showTitle ? copy.title : explore.dialogLabel}
           </h2>
-          {showTitle && (
+          {titleOnScreen && (
             <p className="mt-2 hidden max-w-[38ch] text-sm leading-relaxed text-steel-300 sm:block">{sub}</p>
           )}
         </div>

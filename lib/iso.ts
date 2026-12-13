@@ -2,21 +2,19 @@
  * Isometric demo (Export ISO) on Level 1, floor-local metres: the sprinkler
  * main and two of its branch lines, the same pipes the Sprinkler chapter
  * built (lib/mep.ts). The 3D traces the run, then the drawing draws it in the
- * same order, so the 3D and the sheet always tell the same story.
+ * same order, so the 3D and the sheet always tell the same story. It follows
+ * the current sprinkler layout (design rules, lib/mep.ts).
  * Plain numbers, no three.js: the 3D, the SVG and the counter share them.
  */
-import { SPRINKLER } from "./mep";
+import { derive } from "./level1";
+import { SPRINKLER, type Level1 } from "./mep";
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const seg = (p: number, a: number, b: number) => clamp01((p - a) / (b - a));
 
 export type P3 = readonly [number, number, number];
 
-const { main, branches, headZs } = SPRINKLER;
-/** Heads hang from the branch to the ceiling (as in components/three/mep/Sprinkler.tsx). */
-const HEAD_Y = 2.9;
-/** The two branch lines on the drawing. */
-export const ISO_BRANCH_XS = [-3, 3] as const;
+const { main, headY: HEAD_Y } = SPRINKLER;
 
 export type IsoKind = "main" | "branch" | "drop";
 
@@ -28,36 +26,73 @@ export interface IsoSegment {
   step: number;
 }
 
-/** In trace order: the main, then per branch line its two halves and its drops. */
-export const ISO_SEGMENTS: readonly IsoSegment[] = [
-  { kind: "main", from: [main.x0, main.y, main.z], to: [main.x1, main.y, main.z], step: 0 },
-  ...ISO_BRANCH_XS.flatMap((x, b): IsoSegment[] => [
-    { kind: "branch", from: [x, main.y, main.z], to: [x, main.y, branches.z0], step: 1 + 2 * b },
-    { kind: "branch", from: [x, main.y, main.z], to: [x, main.y, branches.z1], step: 1 + 2 * b },
-    ...headZs.map((z) => ({ kind: "drop" as const, from: [x, main.y, z] as P3, to: [x, HEAD_Y, z] as P3, step: 2 + 2 * b })),
-  ]),
-];
-const STEPS = 1 + 2 * ISO_BRANCH_XS.length;
+export interface IsoModel {
+  /** The two branch lines on the drawing (nearest x = −3 and x = 3 on the current layout). */
+  branchXs: readonly [number, number];
+  /** In trace order: the main, then per branch line its two halves and its drops. */
+  segments: readonly IsoSegment[];
+  tees: readonly P3[];
+  caps: readonly P3[];
+  heads: readonly P3[];
+  /** Heads on each drawn branch. */
+  headsPerBranch: number;
+  /** Bill of materials, from the model (sizes match the plan tags, "SP main Ø65", "SP branch Ø25"). */
+  bom: readonly { size: string; qty: string }[];
+}
 
-export const ISO_TEES: readonly P3[] = ISO_BRANCH_XS.map((x) => [x, main.y, main.z]);
-export const ISO_CAPS: readonly P3[] = ISO_BRANCH_XS.flatMap((x) => [
-  [x, main.y, branches.z0] as P3,
-  [x, main.y, branches.z1] as P3,
-]);
-export const ISO_HEADS: readonly P3[] = ISO_BRANCH_XS.flatMap((x) => headZs.map((z) => [x, HEAD_Y, z] as P3));
+/** Two trace steps per branch line (the branch, then its drops), after the main. */
+const STEPS = 1 + 2 * 2;
 
 const len = (s: IsoSegment) => Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1], s.to[2] - s.from[2]);
-const total = (kinds: IsoKind[]) =>
-  ISO_SEGMENTS.filter((s) => kinds.includes(s.kind)).reduce((sum, s) => sum + len(s), 0);
 
-/** Bill of materials, from the model (sizes match the plan tags, "SP main Ø65", "SP branch Ø25"). */
-export const ISO_BOM: readonly { size: string; qty: string }[] = [
-  { size: "DN65", qty: `${total(["main"]).toFixed(1)} m` },
-  { size: "DN25", qty: `${total(["branch", "drop"]).toFixed(1)} m` },
-  { size: "65 × 25", qty: String(ISO_TEES.length) },
-  { size: "K80", qty: String(ISO_HEADS.length) },
-  { size: "DN25", qty: String(ISO_CAPS.length) },
-];
+/** The isometric of the current sprinkler layout: the main and two of its branch lines. */
+export const isoModel = derive((L: Level1): IsoModel => {
+  const { branchXs: all, z0, z1, heads: placed } = L.sprinkler;
+  const pick = (x: number, not?: number) =>
+    all.filter((b) => b !== not).reduce((best, b) => (Math.abs(b - x) < Math.abs(best - x) ? b : best), Infinity);
+  const left = pick(-3);
+  const right = pick(3, left);
+  const branchXs = [Math.min(left, right), Math.max(left, right)] as const;
+  const headZs = (x: number) =>
+    placed
+      .filter((h) => h.x === x)
+      .map((h) => h.z)
+      .sort((a, b) => a - b);
+
+  const segments: IsoSegment[] = [
+    { kind: "main", from: [main.x0, main.y, main.z], to: [main.x1, main.y, main.z], step: 0 },
+    ...branchXs.flatMap((x, b): IsoSegment[] => [
+      { kind: "branch", from: [x, main.y, main.z], to: [x, main.y, z0], step: 1 + 2 * b },
+      { kind: "branch", from: [x, main.y, main.z], to: [x, main.y, z1], step: 1 + 2 * b },
+      ...headZs(x).map((z) => ({ kind: "drop" as const, from: [x, main.y, z] as P3, to: [x, HEAD_Y, z] as P3, step: 2 + 2 * b })),
+    ]),
+  ];
+  const tees = branchXs.map((x): P3 => [x, main.y, main.z]);
+  const caps = branchXs.flatMap((x): P3[] => [
+    [x, main.y, z0],
+    [x, main.y, z1],
+  ]);
+  const heads = branchXs.flatMap((x) => headZs(x).map((z): P3 => [x, HEAD_Y, z]));
+  const total = (kinds: IsoKind[]) => segments.filter((s) => kinds.includes(s.kind)).reduce((sum, s) => sum + len(s), 0);
+  return {
+    branchXs,
+    segments,
+    tees,
+    caps,
+    heads,
+    headsPerBranch: heads.length / 2,
+    bom: [
+      { size: "DN65", qty: `${total(["main"]).toFixed(1)} m` },
+      { size: "DN25", qty: `${total(["branch", "drop"]).toFixed(1)} m` },
+      { size: "65 × 25", qty: String(tees.length) },
+      { size: L.sprinkler.k, qty: String(heads.length) },
+      { size: "DN25", qty: String(caps.length) },
+    ],
+  };
+});
+
+/** BOM lines on the sheet (fixed: the rows are the same for every layout). */
+export const ISO_BOM_ROWS = 5;
 
 /* ---------- Isometric projection ---------- */
 
@@ -92,4 +127,4 @@ export const stepEnd = (window: readonly [number, number], step: number) =>
   window[0] + ((window[1] - window[0]) / STEPS) * (step + 1);
 
 /** BOM lines filled at build progress p (the chapter counter). */
-export const ISO_BOM_TIMES: readonly number[] = ISO_BOM.map((_, i) => bomRowWindow(i)[0] + 0.02);
+export const ISO_BOM_TIMES: readonly number[] = Array.from({ length: ISO_BOM_ROWS }, (_, i) => bomRowWindow(i)[0] + 0.02);
