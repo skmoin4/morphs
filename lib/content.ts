@@ -896,6 +896,11 @@ export const hospital = {
     detail:
       "Levels, floor plates, cores and structure come from the project's Revit model. The facade is drawn: the structural model has none.",
   },
+  /** Opening build-up: the real frame rises before the drawn facade wraps it. */
+  intro: {
+    frame: "Structure from the project IFC",
+    wrap: "Facade wrapping the frame · illustrative",
+  },
   backToSite: "Back to morph",
   loading: "Loading the hospital",
   unsupported: {
@@ -932,6 +937,11 @@ export const hospital = {
     /** Values are counted from lib/hospital.ts. */
     stats: { levels: "levels", departments: "departments", systems: "MEP systems" },
     cta: "Explore departments",
+    /** Takes the drawn facade off so the real structural IFC stands alone. */
+    ifc: {
+      label: "IFC model",
+      on: "Showing the structural IFC: slabs, walls, columns, beams and stairs, as modelled in Revit.",
+    },
   },
   departments: {
     title: "Departments",
@@ -986,7 +996,7 @@ export const hospital = {
   /** Structure tab (lib/hospitalBuild.ts): the IFC frame, its construction sequence and section cuts. */
   structure: {
     title: "Structure",
-    hint: "The real frame from the structural IFC. Watch it go up level by level, or cut it open.",
+    hint: "The real frame from the structural IFC. Press play to watch it go up level by level, or cut it open.",
     sequence: "Construction sequence",
     play: "Play",
     pause: "Pause",

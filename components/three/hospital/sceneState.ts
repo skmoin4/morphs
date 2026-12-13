@@ -31,13 +31,18 @@ export const scene3d = {
   build: 0,
   /** Opening build-up, 0..1: storeys assemble bottom to top. */
   intro: 0,
-  /** Eased build-up of each level, 0 = not there yet, 1 = in place. */
+  /** Eased build-up of each level's real frame, 0 = not there yet, 1 = in place. */
   grow: LEVELS.map(() => 0),
+  /**
+   * Opening build-up, second half: the illustrative facade wraps each level's
+   * real frame, 0 = bare structure, 1 = clad. The IFC frame shows until then.
+   */
+  wrap: LEVELS.map(() => 0),
   /** Geometry moved this frame (the sun's shadow map needs a refresh). */
   moved: false,
 };
 
-/** The illustrative skins, site extras and roof life are off (structure tab). */
+/** The illustrative skins, site extras and roof life are off (structure tab, IFC view). */
 export const skinsOff = () => scene3d.frame > 0.5;
 
 /** How see-through the building is right now (MEP x-ray or the patient journey). */

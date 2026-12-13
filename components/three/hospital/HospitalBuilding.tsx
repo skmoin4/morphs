@@ -59,12 +59,23 @@ const CLICK_SLOP = 6;
 const DAMP = 5;
 const HOVER_ACCENT = "#1BA3E0";
 const BUILD_ACCENT = "#6FE3FF";
-/** Opening build-up: seconds for the whole tower, and storeys in flight at once. */
-const INTRO_SECONDS = 3.8;
+/** Storeys in flight at once during the opening build-up. */
 const INTRO_SPREAD = 4;
 /** Storeys' worth of clock the landing glow takes to fade. */
 const AFTERGLOW = 3;
 const ABOVE_GROUND = LEVELS.length - GROUND_INDEX;
+/**
+ * Opening build-up: the real IFC frame rises storey by storey (FRAME_SECONDS),
+ * stands alone a moment (FRAME_HOLD), then the illustrative facade wraps it
+ * from the bottom up (WRAP_SECONDS), each storey glowing as it closes.
+ */
+const FRAME_SECONDS = 3.6;
+const FRAME_HOLD = 1.2;
+const WRAP_SECONDS = 3.4;
+/** Storeys of clock for one pass up the tower. */
+const RISE = ABOVE_GROUND + INTRO_SPREAD;
+const WRAP_START = FRAME_SECONDS + FRAME_HOLD;
+const INTRO_SECONDS = WRAP_START + (WRAP_SECONDS * (RISE + AFTERGLOW)) / RISE;
 /** Glass opacity by day (reflective) and at night (the lit rooms show through). */
 const GLASS_DAY_OPACITY = 0.52;
 const GLASS_NIGHT_OPACITY = 0.22;
@@ -126,7 +137,8 @@ function updateStoreys(parts: readonly LevelParts[], edges: LineBasicMaterial, e
   scene3d.xray = instant ? xrayTarget : MathUtils.damp(scene3d.xray, xrayTarget, DAMP, dt);
   const ghostTarget = state.journey !== null ? 1 : 0;
   scene3d.ghost = instant ? ghostTarget : MathUtils.damp(scene3d.ghost, ghostTarget, DAMP * 0.7, dt);
-  const frameTarget = state.mode === "structure" ? 1 : 0;
+  // Structure tab, or the overview's IFC view: the skins go, the real frame stands alone.
+  const frameTarget = state.mode === "structure" || (state.ifc && state.mode === "overview") ? 1 : 0;
   scene3d.frame = instant ? frameTarget : MathUtils.damp(scene3d.frame, frameTarget, DAMP, dt);
   if (Math.abs(scene3d.frame - frameTarget) < 0.002) scene3d.frame = frameTarget;
   // Structure tab: the skins fade right out (the real frame stands alone).
@@ -143,9 +155,12 @@ function updateStoreys(parts: readonly LevelParts[], edges: LineBasicMaterial, e
   const pulse = 0.78 + 0.22 * Math.sin(elapsed * 3.2);
   // Floors tab with nothing opened: the stack spreads apart, colour-coded by department.
   const stacked = state.mode === "floors" && !state.level;
-  // Build-up clock, in storeys: each one takes INTRO_SPREAD of them to land,
-  // and the clock runs on until the top storey's glow has faded too.
-  const built = scene3d.intro * (ABOVE_GROUND + INTRO_SPREAD + AFTERGLOW);
+  // Build-up clocks, in storeys: each one takes INTRO_SPREAD of them to land.
+  // The frame rises first; the facade follows once it stands, and its clock
+  // runs on until the top storey's glow has faded too.
+  const t = scene3d.intro * INTRO_SECONDS;
+  const risen = (t / FRAME_SECONDS) * RISE;
+  const wrapped = ((t - WRAP_START) / WRAP_SECONDS) * RISE;
   const glassBase = MathUtils.lerp(GLASS_DAY_OPACITY, GLASS_NIGHT_OPACITY, night);
 
   let moved = false;
@@ -159,26 +174,33 @@ function updateStoreys(parts: readonly LevelParts[], edges: LineBasicMaterial, e
     scene3d.fade[i] = instant ? fadeTarget : MathUtils.damp(scene3d.fade[i], fadeTarget, DAMP, dt);
     if (Math.abs(scene3d.lift[i] - prevLift) > 1e-4) moved = true;
 
-    // Build-up: storeys drop in bottom to top, glow as they land, then light up.
+    // Build-up: frames drop in bottom to top; then the facade closes over each,
+    // glowing as it lands, and the rooms light up.
     const k = i - GROUND_INDEX;
-    const landing = k < 0 ? 1 : MathUtils.clamp((built - k) / INTRO_SPREAD, 0, 1);
+    const landing = k < 0 ? 1 : MathUtils.clamp((risen - k) / INTRO_SPREAD, 0, 1);
     const grow = easeOutCubic(landing);
     if (grow !== scene3d.grow[i]) moved = true;
     scene3d.grow[i] = grow;
-    const afterglow = k < 0 ? 0 : landing < 1 ? landing * landing : MathUtils.clamp(1 - (built - k - INTRO_SPREAD) / AFTERGLOW, 0, 1);
+    const closing = k < 0 ? 1 : MathUtils.clamp((wrapped - k) / INTRO_SPREAD, 0, 1);
+    const wrap = easeOutCubic(closing);
+    if (wrap !== scene3d.wrap[i]) moved = true;
+    scene3d.wrap[i] = wrap;
+    const afterglow = k < 0 ? 0 : closing < 1 ? closing * closing : MathUtils.clamp(1 - (wrapped - k - INTRO_SPREAD) / AFTERGLOW, 0, 1);
+    // This storey's facade: there once wrapped, gone in the structure tab and the IFC view.
+    const clad = skin * wrap;
 
     const g = p.group;
     if (!g) return;
     const shown = (p.level.zone !== "basement" || basementOpen) && grow > 0.001;
-    g.visible = shown && scene3d.fade[i] < 0.995 && skin > 0.005;
+    g.visible = shown && scene3d.fade[i] < 0.995 && clad > 0.005;
     g.position.y = p.level.elevation + scene3d.lift[i] + (1 - grow) * INTRO_DROP;
     g.scale.y = Math.max(0.001, grow);
     // A clinical layer on the opened floor: its rooms take the clicks (room data sheets), not the storey.
     const roomsPickable = i === oi && state.layer !== null;
-    HIT_ACTIVE[i] = g.visible && scene3d.fade[i] < 0.5 && grow >= 1 && skin > 0.5 && !roomsPickable;
+    HIT_ACTIVE[i] = g.visible && scene3d.fade[i] < 0.5 && grow >= 1 && clad > 0.5 && !roomsPickable;
 
     const isOpen = i === oi;
-    const solid = (1 - scene3d.fade[i]) * skin;
+    const solid = (1 - scene3d.fade[i]) * clad;
     const { slab, roof, band, glass, fin, interior } = p.mats;
     // Opened storey: skin almost gone so the plate inside reads. X-ray: a ghost of the frame only.
     setOpacity(slab, solid * (1 - 0.75 * x));
@@ -191,8 +213,8 @@ function updateStoreys(parts: readonly LevelParts[], edges: LineBasicMaterial, e
     // Rooms hide when the floor is open, in x-ray and in the exploded stack (the plates read there).
     interior.visible = !isOpen && !stacked && x < 0.6 && solid > 0.3;
     setOpacity(interior, solid * (1 - x));
-    // Rooms light up once the storey has landed; brighter at night.
-    const lights = landing >= 1 ? 1 - afterglow * 0.6 : 0;
+    // Rooms light up once the storey is clad; brighter at night.
+    const lights = closing >= 1 ? 1 - afterglow * 0.6 : 0;
     interior.emissiveIntensity = (0.45 + 1.15 * night) * lights;
 
     const ownAccent = LEVEL_ACCENT[i];
@@ -224,6 +246,9 @@ function updateStoreys(parts: readonly LevelParts[], edges: LineBasicMaterial, e
   edges.opacity = 0.55 * x * skin;
   edges.visible = x > 0.01 && skin > 0.01;
   scene3d.moved = moved;
+  // The caption follows the stage (a store write only when it changes).
+  const stage = scene3d.intro >= 1 ? "done" : t < WRAP_START ? "frame" : "wrap";
+  if (state.intro !== stage) state.setIntro(stage);
 }
 
 /** Runs the opening build-up once the loader has lifted (at once with reduced motion). */
@@ -264,7 +289,8 @@ const hitMaterial = new MeshBasicMaterial({ visible: false });
  * floors above an opened level can lift away. ILLUSTRATIVE geometry (see
  * storey.ts): slab and proud edge band, recessed glass, fins and lit rooms,
  * on the structural model's plates. The real structure (StructureModel.tsx)
- * shows when a floor is open, in the stack and in the x-ray. Clicking a storey opens
+ * rises first on every visit and the facade wraps it; it shows again when a
+ * floor is open, in the stack, in the x-ray and in the overview's IFC view. Clicking a storey opens
  * it; hovering highlights it (and its row in the level rail).
  */
 export function HospitalBuilding() {
@@ -285,6 +311,7 @@ export function HospitalBuilding() {
       // Coming back to the page builds the tower again.
       scene3d.intro = 0;
       scene3d.grow.fill(0);
+      scene3d.wrap.fill(0);
     },
     [parts, edgeMaterial],
   );
@@ -435,7 +462,7 @@ function PodiumRoof() {
     g.position.y = PODIUM_TOP + scene3d.lift[last] + (1 - grow) * INTRO_DROP;
     g.scale.y = Math.max(0.001, grow);
     const own = openedLevel() === PODIUM_LAST ? 0 : 1;
-    fadeGroup(g, own * (1 - scene3d.fade[last]) * (1 - 0.8 * seeThrough()) * (1 - scene3d.frame) * (grow > 0.001 ? 1 : 0));
+    fadeGroup(g, own * (1 - scene3d.fade[last]) * (1 - 0.8 * seeThrough()) * (1 - scene3d.frame) * scene3d.wrap[last]);
   });
   // The open strip between the tower's front face and the podium's.
   const podium = levelById(PODIUM_LAST).fp;
@@ -499,7 +526,7 @@ function TowerRoof() {
     const grow = scene3d.grow[top];
     g.position.y = ROOF_Y + scene3d.lift[top] + (1 - grow) * INTRO_DROP;
     g.scale.y = Math.max(0.001, grow);
-    fadeGroup(g, (1 - scene3d.fade[top]) * (1 - 0.7 * seeThrough()) * (1 - scene3d.frame) * (grow > 0.001 ? 1 : 0));
+    fadeGroup(g, (1 - scene3d.fade[top]) * (1 - 0.7 * seeThrough()) * (1 - scene3d.frame) * scene3d.wrap[top]);
     // The band glows harder at night.
     setEmissive(band.current, 0.6 + 1.8 * scene3d.light.night);
     setEmissive(sign.current, signGlow());
@@ -624,7 +651,7 @@ function Entrance() {
     g.position.y = scene3d.lift[GROUND_INDEX];
     g.scale.y = Math.max(0.001, scene3d.grow[GROUND_INDEX]);
     g.visible =
-      scene3d.fade[GROUND_INDEX] < 0.5 && scene3d.xray < 0.5 && !skinsOff() && scene3d.grow[GROUND_INDEX] > 0.001;
+      scene3d.fade[GROUND_INDEX] < 0.5 && scene3d.xray < 0.5 && !skinsOff() && scene3d.wrap[GROUND_INDEX] > 0.5;
   });
   const face = FOOTPRINT.podium.depth / 2;
   const z = face + 4.5;

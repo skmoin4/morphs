@@ -183,6 +183,8 @@ function allowClipping(gl: WebGLRenderer) {
 const noRaycast = () => {};
 const DAMP = 5;
 let shown = 0;
+/** Eased: the opening build-up is on (the frame stands before the facade wraps it). */
+let rising = 0;
 /** Last frame's sequence, cuts and skin fade: the sun's shadow map refreshes when they change. */
 const last = { build: -1, section: -1, plan: -1, frame: -1 };
 
@@ -205,7 +207,10 @@ function updateStructure(levels: readonly LevelNode[], pieces: readonly Piece[],
   const structure = state.mode === "structure";
   const x = seeThrough();
   const frame = scene3d.frame;
-  const target = Math.max(x, stacked ? 1 : 0, oi >= 0 ? 1 : 0, frame);
+  // The opening build-up: the frame rises first, then the facade closes over it.
+  const intro = scene3d.intro < 1;
+  rising = instant ? (intro ? 1 : 0) : MathUtils.damp(rising, intro ? 1 : 0, 2.5, dt);
+  const target = Math.max(x, stacked ? 1 : 0, oi >= 0 ? 1 : 0, frame, intro ? 1 : 0);
   shown = instant ? target : MathUtils.damp(shown, target, DAMP, dt);
 
   // The sequence plays exactly; a scrub eases. Outside the tab the frame is complete.
@@ -238,8 +243,9 @@ function updateStructure(levels: readonly LevelNode[], pieces: readonly Piece[],
     const basement = LEVELS[i].zone === "basement";
     // Basements only while one of them is open (as their skins) or in the structure tab.
     const basementShown = !basement || frame > 0.02 || (oi >= 0 && LEVELS[oi].zone === "basement");
-    // Opened floor: its own frame and the ones below it (cut away above); x-ray, stack, structure: all of it.
-    const wanted = x > 0.02 || stacked || frame > 0.02 || (oi >= 0 && i <= oi && i >= oi - 1);
+    // Opened floor: its own frame and the ones below it (cut away above); x-ray, stack, structure,
+    // the build-up (until the facade has faded the frame out): all of it.
+    const wanted = x > 0.02 || stacked || frame > 0.02 || rising > 0.02 || (oi >= 0 && i <= oi && i >= oi - 1);
     const started = front - step > 0;
     l.node.visible = shown > 0.01 && wanted && basementShown && started && grow > 0.001 && scene3d.fade[i] < 0.5;
     l.node.position.y = l.baseY + scene3d.lift[i] + (1 - grow) * INTRO_DROP;
@@ -247,9 +253,10 @@ function updateStructure(levels: readonly LevelNode[], pieces: readonly Piece[],
   }
 
   const night = scene3d.light.night;
-  const fill = frame * (1 - 0.55 * night);
+  // Structure tab and the build-up: a soft studio fill so the concrete reads at dusk.
+  const fill = Math.max(frame, rising * 0.7) * (1 - 0.55 * night);
   emissiveBase.copy(EMISSIVE).lerp(FILL, fill);
-  const glowBase = (0.06 + 0.3 * night) * (0.4 + 0.6 * Math.max(x, frame * 0.5)) + 0.16 * fill;
+  const glowBase = (0.06 + 0.3 * night) * (0.4 + 0.6 * Math.max(x, frame * 0.5, rising * 0.6)) + 0.16 * fill;
   for (const p of pieces) {
     const local = MathUtils.clamp(front - p.step, 0, 1);
     const k = phaseOf(local, PHASE_OF[p.category]);
@@ -274,7 +281,8 @@ function updateStructure(levels: readonly LevelNode[], pieces: readonly Piece[],
 
 /**
  * The real structure from the Revit model (slabs, walls, columns, beams,
- * stairs), one group per level, riding with the storeys. It shows in the MEP
+ * stairs), one group per level, riding with the storeys. It rises first in
+ * the opening build-up (the facade then wraps it), and shows in the MEP
  * x-ray and the patient journey (skins ghosted), in the exploded stack
  * (through the glass), on an opened floor, and alone in the structure tab,
  * where it goes up level by level (the construction sequence) and can be

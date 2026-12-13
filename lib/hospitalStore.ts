@@ -18,6 +18,9 @@ import { TOOL_ORDER, type ToolId } from "./hospitalTools";
 /** A MorphLab tool on the opened floor: laying itself out, or done. */
 export type ToolState = "running" | "done";
 
+/** Opening build-up stages (the scene moves it on; the caption follows). */
+export type IntroStage = "frame" | "wrap" | "done";
+
 /** Bottom navigation tabs. */
 export type HospitalMode = "overview" | "departments" | "floors" | "mep" | "structure";
 
@@ -73,6 +76,10 @@ interface HospitalState {
   cuts: Cuts;
   /** Structure tab: the construction sequence is playing (its progress is hospitalFrame.build). */
   building: boolean;
+  /** Overview: the facade is off and the real IFC frame stands alone. */
+  ifc: boolean;
+  /** Opening build-up: the IFC frame rising, the facade wrapping it, or done. */
+  intro: IntroStage;
   /** Running as the exhibition kiosk (/kiosk/hospital): no exit, idle goes to the attract loop. */
   kiosk: boolean;
   /** Kiosk attract loop: the tour plays under a "touch to explore" layer. */
@@ -112,6 +119,9 @@ interface HospitalState {
   /** Opens a room's data sheet on the layered floor (null closes it). */
   pickRoom: (room: number | null) => void;
   setCut: (axis: keyof Cuts, value: number) => void;
+  /** Overview: facade off (the IFC frame alone) or back on. */
+  setIfc: (ifc: boolean) => void;
+  setIntro: (stage: IntroStage) => void;
   /** Plays the construction sequence (from the start when it has finished). */
   playBuild: () => void;
   pauseBuild: () => void;
@@ -142,44 +152,40 @@ const INITIAL = {
   room: null as number | null,
   cuts: { section: 0, plan: 0 } as Cuts,
   building: false,
+  ifc: false,
   attract: false,
 };
-
-/** The sequence plays by itself the first time the structure tab opens. */
-let buildSeen = false;
 
 export const useHospitalStore = create<HospitalState>()((set) => ({
   ...INITIAL,
   region: null,
   sceneReady: false,
+  // Not reset with the tabs: the scene drives it (the build-up runs once per visit).
+  intro: "frame" as IntroStage,
   kiosk: false,
 
+  // The structure tab opens on the whole frame; the sequence plays on Play.
   setMode: (mode) =>
-    set((s) => {
-      const first = mode === "structure" && !buildSeen;
-      if (first) {
-        buildSeen = true;
-        hospitalFrame.build = 0;
-      }
-      return {
-        mode,
-        building: first ? true : mode === "structure" && s.building,
-        // Each tab starts from the whole building, except the floor explorer keeps its level.
-        level: mode === "floors" ? s.level : null,
-        dept: mode === "departments" ? s.dept : null,
-        hoverDept: null,
-        arrived: false,
-        // Any tab ends the journey.
-        journey: null,
-        layer: mode === "floors" ? s.layer : null,
-        room: mode === "floors" ? s.room : null,
-      };
-    }),
+    set((s) => ({
+      mode,
+      building: mode === "structure" && s.building,
+      ifc: mode === "overview" && s.ifc,
+      // Each tab starts from the whole building, except the floor explorer keeps its level.
+      level: mode === "floors" ? s.level : null,
+      dept: mode === "departments" ? s.dept : null,
+      hoverDept: null,
+      arrived: false,
+      // Any tab ends the journey.
+      journey: null,
+      layer: mode === "floors" ? s.layer : null,
+      room: mode === "floors" ? s.room : null,
+    })),
   openLevel: (level) =>
     set((s) => ({
       level,
       mode: "floors",
       dept: null,
+      ifc: false,
       arrived: false,
       journey: null,
       // Another floor starts clean.
@@ -188,7 +194,7 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
   pickDept: (dept) =>
     set(() => {
       if (!dept) return { dept: null, level: null, arrived: false };
-      return { dept, level: deptById(dept).levels[0], mode: "departments", arrived: false, journey: null };
+      return { dept, level: deptById(dept).levels[0], mode: "departments", ifc: false, arrived: false, journey: null };
     }),
   setHoverDept: (hoverDept) => set({ hoverDept }),
   setHoverLevel: (hoverLevel) => set((s) => (s.hoverLevel === hoverLevel ? s : { hoverLevel })),
@@ -200,13 +206,11 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
   setSceneReady: (sceneReady) => set({ sceneReady }),
   // Keeps the region: the overlay that owns it stays mounted.
   reset: () => {
-    buildSeen = false;
     hospitalFrame.build = 1;
     set({ ...INITIAL });
   },
   setKiosk: (kiosk) => set({ kiosk }),
   startAttract: () => {
-    buildSeen = false;
     hospitalFrame.build = 1;
     set({ ...INITIAL, attract: true, tour: 0, touched: true });
   },
@@ -220,6 +224,7 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
       journey: step,
       journeyAuto: true,
       mode: "overview",
+      ifc: false,
       level: null,
       dept: null,
       hoverDept: null,
@@ -266,6 +271,8 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
     }),
   pickRoom: (room) => set((s) => (s.room === room ? s : { room, touched: true })),
   setCut: (axis, value) => set((s) => ({ cuts: { ...s.cuts, [axis]: value }, touched: true })),
+  setIfc: (ifc) => set({ ifc, touched: true, hoverLevel: null }),
+  setIntro: (intro) => set((s) => (s.intro === intro ? s : { intro })),
   playBuild: () => {
     if (hospitalFrame.build >= 1) hospitalFrame.build = 0;
     set({ building: true, touched: true });

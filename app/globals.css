@@ -1345,6 +1345,26 @@ html[data-hospital] body {
   }
 }
 
+/* Opening build-up caption: each stage slides in. */
+.hospital-intro-caption {
+  animation: hospital-intro-caption 0.7s var(--ease-expo-out) both;
+}
+@keyframes hospital-intro-caption {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+.hospital[data-touring] .hospital-intro-caption,
+.hospital[data-journey] .hospital-intro-caption {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hospital-intro-caption {
+    animation: none;
+  }
+}
+
 .hospital-hint {
   animation: hospital-hint 3.2s var(--ease-power3-in-out) 1.2s both infinite alternate;
 }

@@ -620,7 +620,7 @@ function flyHelicopter(time: number, dt: number, s: HeliState, parts: HeliParts)
   if (!root || !body) return;
   const top = LEVELS.length - 1;
   // Only once the tower stands, and not while its roof is lifted off or ghosted.
-  root.visible = scene3d.grow[top] >= 1 && scene3d.fade[top] < 0.5 && scene3d.xray < 0.5 && !skinsOff();
+  root.visible = scene3d.wrap[top] >= 1 && scene3d.fade[top] < 0.5 && scene3d.xray < 0.5 && !skinsOff();
   if (!root.visible) return;
   const still = matches(REDUCED_MOTION_QUERY);
   s.prev.copy(s.pos);

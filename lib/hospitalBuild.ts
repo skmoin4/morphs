@@ -80,8 +80,9 @@ export function levelAtY(y: number): LevelId | null {
 
 /** Structure tab camera: the whole frame, basements and crane in view. */
 export const STRUCTURE_PRESET: HospitalPreset = {
-  position: [215, 112, 262],
-  target: [14, 44, 2],
+  // Opens on the whole frame (the sequence plays on demand): back far enough for the tower.
+  position: [236, 121, 288],
+  target: [14, 47, 2],
   minDistance: 70,
   maxDistance: 560,
 };

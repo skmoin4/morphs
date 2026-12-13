@@ -22,6 +22,7 @@ export function OverviewCard() {
   const mode = useHospitalStore((s) => s.mode);
   const setMode = useHospitalStore((s) => s.setMode);
   const journey = useHospitalStore((s) => s.journey);
+  const ifc = useHospitalStore((s) => s.ifc);
   if (mode !== "overview" || journey !== null) return null;
   const stats = [
     { value: LEVELS.length, label: hospital.overview.stats.levels },
@@ -58,8 +59,33 @@ export function OverviewCard() {
           <span aria-hidden>→</span>
         </button>
         <JourneyButton />
+        <IfcToggle />
       </div>
+      {ifc && <p className="mt-3 text-xs leading-relaxed text-cyan-300">{hospital.overview.ifc.on}</p>}
     </section>
+  );
+}
+
+/** Overview: takes the drawn facade off so the real structural IFC stands alone (and back). */
+function IfcToggle() {
+  const ifc = useHospitalStore((s) => s.ifc);
+  const setIfc = useHospitalStore((s) => s.setIfc);
+  return (
+    <button
+      type="button"
+      aria-pressed={ifc}
+      onClick={() => setIfc(!ifc)}
+      className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 ${
+        ifc
+          ? "border-cyan-300/70 bg-cyan-300/15 text-cyan-300"
+          : "border-white/15 text-white hover:border-cyan-300/60 hover:text-cyan-300"
+      }`}
+    >
+      <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+        <path d="M4 20V8l8-4 8 4v12M4 14h16M4 8h16M9 20V8m6 12V8" />
+      </svg>
+      {hospital.overview.ifc.label}
+    </button>
   );
 }
 

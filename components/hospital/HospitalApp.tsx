@@ -11,6 +11,7 @@ import { useAppStore } from "@/lib/store";
 import { BottomNav } from "./BottomNav";
 import { ClinicalLabels, ClinicalPanel } from "./Clinical";
 import { InfoCard } from "./InfoCard";
+import { IntroCaption } from "./IntroCaption";
 import { HospitalKiosk } from "./Kiosk";
 import { JourneyCaption, JourneyLabels, useJourneyDriver } from "./Journey";
 import { ToolTags } from "./Tools";
@@ -37,6 +38,7 @@ export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
   const mode = useHospitalStore((s) => s.mode);
   const picked = useHospitalStore((s) => s.level !== null);
   const touched = useHospitalStore((s) => s.touched);
+  const introDone = useHospitalStore((s) => s.intro === "done");
   const setRegion = useHospitalStore((s) => s.setRegion);
   const touring = useHospitalStore((s) => s.tour !== null);
   // The kiosk is a touch screen, even when its overlay reports a mouse.
@@ -186,7 +188,8 @@ export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
       <LevelRail />
       <InfoCard />
 
-      {!touched && ready && (
+      {ready && !introDone && <IntroCaption />}
+      {!touched && ready && introDone && (
         <p
           aria-hidden
           className="hospital-hint pointer-events-none absolute top-[7.5rem] left-1/2 whitespace-nowrap sm:top-auto sm:bottom-28 -translate-x-1/2 rounded-full border border-white/10 bg-ink-900/60 px-4 py-2 font-mono text-[11px] tracking-[0.12em] text-steel-300 uppercase backdrop-blur-md"
