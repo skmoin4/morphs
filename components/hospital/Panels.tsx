@@ -10,6 +10,7 @@ import {
   SYSTEM_COLOR,
   SYSTEM_ORDER,
 } from "@/lib/hospital";
+import { MEP_TOTALS } from "@/lib/hospitalMep";
 import { useHospitalStore } from "@/lib/hospitalStore";
 import { DeptIcon } from "./DeptIcon";
 import { JourneyButton } from "./Journey";
@@ -27,7 +28,7 @@ export function OverviewCard() {
   const stats = [
     { value: LEVELS.length, label: hospital.overview.stats.levels },
     { value: DEPARTMENTS.length, label: hospital.overview.stats.departments },
-    { value: SYSTEM_ORDER.length, label: hospital.overview.stats.systems },
+    { value: MEP_TOTALS.elements.toLocaleString("en"), label: hospital.overview.stats.mep },
   ];
   return (
     <section
@@ -150,26 +151,19 @@ export function DepartmentsPanel() {
   );
 }
 
-/** MEP tab: switch each system's schematic on and off. */
-export function MepPanel() {
-  const mode = useHospitalStore((s) => s.mode);
-  const systems = useHospitalStore((s) => s.systems);
-  const toggle = useHospitalStore((s) => s.toggleSystem);
-  if (mode !== "mep") return null;
-  return <SystemToggles systems={systems} toggle={toggle} className={`absolute inset-x-3 sm:inset-x-6 lg:inset-x-auto lg:left-8 lg:w-[44rem] ${ABOVE_NAV}`} />;
-}
-
-/** System switches, shared by the MEP tab and the opened detailed floor. */
+/** Preview system switches on the opened detailed floor (the systems whose models are awaited). */
 export function SystemToggles({
   systems,
   toggle,
   className = "",
   compact = false,
+  ids = SYSTEM_ORDER,
 }: {
   systems: Record<(typeof SYSTEM_ORDER)[number], boolean>;
   toggle: (id: (typeof SYSTEM_ORDER)[number]) => void;
   className?: string;
   compact?: boolean;
+  ids?: readonly (typeof SYSTEM_ORDER)[number][];
 }) {
   return (
     <section
@@ -186,7 +180,7 @@ export function SystemToggles({
         </>
       )}
       <ul className={`hospital-scroll flex gap-2 overflow-x-auto ${compact ? "pb-0.5 md:flex-wrap" : "mt-3 pb-1"}`}>
-        {SYSTEM_ORDER.map((id) => (
+        {ids.map((id) => (
           <li key={id} className="shrink-0">
             <button
               type="button"
@@ -204,7 +198,6 @@ export function SystemToggles({
           </li>
         ))}
       </ul>
-      {!compact && <p className="mt-3 font-mono text-[10px] tracking-[0.06em] text-steel-300/80">{hospital.mep.schematic}</p>}
     </section>
   );
 }

@@ -6,8 +6,12 @@ import { DETAILED_LEVELS, deptAccent, deptsOnLevel, levelById, levelIndex } from
 import { formatQuantity, levelQuantities } from "@/lib/hospitalBuild";
 import { useHospitalStore } from "@/lib/hospitalStore";
 import { DeptIcon } from "./DeptIcon";
+import { FloorServices } from "./Mep";
 import { SystemToggles } from "./Panels";
 import { ToolPanel } from "./Tools";
+
+/** Systems still drawn as a preview on the detailed floors: their models are awaited. */
+const AWAITED = ["fire", "medgas", "electrical"] as const;
 
 const formatElevation = (m: number) => `${m >= 0 ? "+" : "−"}${Math.abs(m).toFixed(2)} m`;
 
@@ -26,6 +30,8 @@ export function InfoCard() {
   const layered = useHospitalStore((s) => s.layer !== null);
   // Larger screens: an open room data sheet takes this card's place (phones keep the slim card on top).
   const sheetOpen = useHospitalStore((s) => s.room !== null && s.layer !== null);
+  // Phones, inside: the viewpoints only, so the view shows.
+  const inside = useHospitalStore((s) => s.inside !== null);
   if (!id || (mode !== "floors" && mode !== "departments")) return null;
 
   const level = levelById(id);
@@ -88,16 +94,18 @@ export function InfoCard() {
         )}
       </div>
 
+      {opened && !(layered && detailed) && <FloorServices id={id} slim={slim} />}
+
       {detailed ? (
         <div
-          className={`mt-4 rounded-xl border border-cyan-300/25 bg-cyan-300/6 p-3 ${opened ? "max-md:mt-3 max-md:border-0 max-md:bg-transparent max-md:p-0" : ""} ${opened && layered ? "max-md:hidden" : ""}`}
+          className={`mt-4 rounded-xl border border-cyan-300/25 bg-cyan-300/6 p-3 ${opened ? "max-md:mt-3 max-md:border-0 max-md:bg-transparent max-md:p-0" : ""} ${opened && (layered || inside) ? "max-md:hidden" : ""}`}
         >
           <p className={`inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.14em] text-cyan-300 uppercase ${slim}`}>
             <span aria-hidden className="size-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_var(--cyan-300)]" />
             {hospital.info.detailed.badge} · {hospital.previewTag}
           </p>
           {!opened && <p className="mt-1.5 text-xs leading-relaxed text-steel-300 max-md:hidden">{hospital.info.detailed.body}</p>}
-          {opened && <SystemToggles systems={systems} toggle={toggle} compact className="mt-3 max-md:mt-0" />}
+          {opened && <SystemToggles systems={systems} toggle={toggle} ids={AWAITED} compact className="mt-3 max-md:mt-0" />}
           {opened && <ToolPanel id={id} />}
         </div>
       ) : (

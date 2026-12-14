@@ -325,6 +325,8 @@ export interface HospitalPreset {
   target: Vec3;
   minDistance: number;
   maxDistance: number;
+  /** Inside a storey: no portrait push-back, and the view may look up (camera below its target). */
+  inside?: boolean;
 }
 
 export const OVERVIEW: HospitalPreset = {

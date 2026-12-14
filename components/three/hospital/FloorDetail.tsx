@@ -112,6 +112,9 @@ function Plate({ id }: { id: LevelId }) {
   );
 }
 
+/** Systems drawn from the converted IFC models instead of the preview. */
+const REAL_SYSTEMS: ReadonlySet<SystemId> = new Set<SystemId>(["hvac", "plumbing"]);
+
 /** Fraction of the farthest item's reveal order reached at build progress t (eased). */
 const ease = (t: number) => 1 - (1 - t) ** 3;
 
@@ -143,6 +146,8 @@ function Services({ id }: { id: LevelId }) {
   const groups = useMemo(() => {
     const out: { key: string; system: SystemId; geometry: BufferGeometry; runs?: Run[]; fittings?: Fitting[] }[] = [];
     for (const system of SYSTEM_ORDER) {
+      // HVAC and plumbing are the real model now (MepModel.tsx); the preview keeps only the systems still awaited.
+      if (REAL_SYSTEMS.has(system)) continue;
       const ducts = services.ducts.filter((r) => r.system === system);
       const trays = services.trays.filter((r) => r.system === system);
       const pipes = services.pipes.filter((r) => r.system === system);

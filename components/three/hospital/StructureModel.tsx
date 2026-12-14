@@ -242,10 +242,12 @@ function updateStructure(levels: readonly LevelNode[], pieces: readonly Piece[],
     const grow = scene3d.grow[i];
     const basement = LEVELS[i].zone === "basement";
     // Basements only while one of them is open (as their skins) or in the structure tab.
-    const basementShown = !basement || frame > 0.02 || (oi >= 0 && LEVELS[oi].zone === "basement");
+    const basementShown = !basement || frame > 0.02 || state.mode === "mep" || (oi >= 0 && LEVELS[oi].zone === "basement");
     // Opened floor: its own frame and the ones below it (cut away above); x-ray, stack, structure,
     // the build-up (until the facade has faded the frame out): all of it.
-    const wanted = x > 0.02 || stacked || frame > 0.02 || rising > 0.02 || (oi >= 0 && i <= oi && i >= oi - 1);
+    // Inside the opened floor, the level above too: its slab and beams are the ceiling.
+    const ceiling = state.mode === "floors" && state.inside !== null ? 1 : 0;
+    const wanted = x > 0.02 || stacked || frame > 0.02 || rising > 0.02 || (oi >= 0 && i <= oi + ceiling && i >= oi - 1);
     const started = front - step > 0;
     l.node.visible = shown > 0.01 && wanted && basementShown && started && grow > 0.001 && scene3d.fade[i] < 0.5;
     l.node.position.y = l.baseY + scene3d.lift[i] + (1 - grow) * INTRO_DROP;

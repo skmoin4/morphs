@@ -6,6 +6,7 @@ import { deptAccent, deptsOnLevel, levelAccent, levelById } from "@/lib/hospital
 import { useFinePointer } from "@/lib/hooks";
 import { useHospitalStore } from "@/lib/hospitalStore";
 import { DeptIcon } from "./DeptIcon";
+import { MepTipBody } from "./Mep";
 
 /** Gap between the pointer and the card, px; the card flips left near the right edge. */
 const GAP = 18;
@@ -21,6 +22,7 @@ export function HoverTip() {
   const mode = useHospitalStore((s) => s.mode);
   const opened = useHospitalStore((s) => (s.mode === "floors" ? s.level : null));
   const touring = useHospitalStore((s) => s.tour !== null);
+  const mepHover = useHospitalStore((s) => s.mepHover);
   const fine = useFinePointer();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -39,16 +41,18 @@ export function HoverTip() {
   }, []);
 
   if (!fine) return null;
-  const level = id && mode !== "mep" && !touring ? levelById(id) : null;
+  const element = !touring ? mepHover : null;
+  const level = id && mode !== "mep" && !touring && !element ? levelById(id) : null;
   const depts = level ? deptsOnLevel(level.id) : [];
   return (
     <div
       ref={ref}
       aria-hidden
-      data-on={level ? "" : undefined}
+      data-on={level || element ? "" : undefined}
       className="hospital-tip pointer-events-none fixed top-0 left-0 z-30"
       style={{ "--accent": level ? levelAccent(level.id) : "#1BA3E0" } as CSSProperties}
     >
+      {element && <MepTipBody hover={element} />}
       {level && (
         <div className="glass min-w-48 rounded-xl px-4 py-3">
           <p className="flex items-baseline gap-2">

@@ -14,6 +14,7 @@ import {
 } from "@/lib/hospital";
 import { STRUCTURE_PRESET } from "@/lib/hospitalBuild";
 import { clinicalPreset } from "@/lib/hospitalClinical";
+import { insidePreset } from "@/lib/hospitalMepData";
 import { journeyPreset } from "@/lib/hospitalJourney";
 import { toolPreset } from "@/lib/hospitalTools";
 import { hospitalFrame, useHospitalStore } from "@/lib/hospitalStore";
@@ -31,6 +32,8 @@ const AUTO_ROTATE = 0.045;
 const ORBIT_RESUME_MS = 5000;
 const PHI_MIN = 0.16;
 const PHI_MAX = 1.47;
+/** Inside a storey the view may look up at the services (camera below its target). */
+const INSIDE_PHI: readonly [number, number] = [0.3, 2.45];
 /** Radians per pixel dragged. */
 const DRAG = { theta: 0.0055, phi: 0.0045 };
 /** How fast the view follows the hand (higher = tighter). */
@@ -52,7 +55,7 @@ const easeFlight = (t: number) => (t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5
 
 function poseOf(preset: HospitalPreset, aspect: number, out: Pose): Pose {
   out.target.set(...preset.target);
-  const f = hospitalDistanceFactor(aspect);
+  const f = preset.inside ? 1 : hospitalDistanceFactor(aspect);
   offset.set(...preset.position).sub(out.target).multiplyScalar(f);
   const r = offset.length();
   out.radius = r;
@@ -63,9 +66,12 @@ function poseOf(preset: HospitalPreset, aspect: number, out: Pose): Pose {
 
 /** Where the camera should be for the current UI state, and a key that changes with it. */
 function destination(): { key: string; preset: HospitalPreset } {
-  const { mode, level, tourPreset, journey, toolFocus, layer } = useHospitalStore.getState();
+  const { mode, level, tourPreset, journey, toolFocus, layer, inside } = useHospitalStore.getState();
   if (tourPreset) return { key: `tour:${tourPreset.key}`, preset: tourPreset.preset };
   if (journey !== null) return { key: `journey:${journey}`, preset: journeyPreset(journey) };
+  // Inside the opened floor, under its services.
+  const within = level && mode === "floors" && inside !== null ? insidePreset(level, inside) : null;
+  if (within) return { key: `inside:${level}:${inside}`, preset: within };
   // A clinical layer: a plan-like view of the whole floor.
   if (level && mode === "floors" && layer && DETAILED_LEVELS.includes(level)) {
     return { key: `clinical:${level}`, preset: clinicalPreset(level) };
@@ -366,9 +372,10 @@ export function HospitalCamera() {
       user.theta += s.autoSpeed * dt;
 
       // Limits, written back into the goal so nothing pushes past them.
-      const maxR = dest.preset.maxDistance * hospitalDistanceFactor(aspect);
+      const maxR = dest.preset.maxDistance * (dest.preset.inside ? 1 : hospitalDistanceFactor(aspect));
       goal.zoom = MathUtils.clamp(pose.radius * goal.zoom, dest.preset.minDistance, maxR) / pose.radius;
-      goal.phi = MathUtils.clamp(pose.phi + goal.phi, PHI_MIN, PHI_MAX) - pose.phi;
+      const [phiMin, phiMax] = dest.preset.inside ? INSIDE_PHI : [PHI_MIN, PHI_MAX];
+      goal.phi = MathUtils.clamp(pose.phi + goal.phi, phiMin, phiMax) - pose.phi;
 
       if (instant) {
         user.theta = goal.theta;
@@ -396,8 +403,10 @@ export function HospitalCamera() {
     if (scene.fog instanceof Fog) {
       // Fog must reach full density inside the far plane, or the ground's
       // clipped edge shows as a hard horizon (portrait screens sit far back).
-      scene.fog.far = Math.min(pose.radius * 4.2, cam.far * FOG_FAR_SHARE);
-      scene.fog.near = Math.min(pose.radius * 0.9, scene.fog.far * 0.45);
+      // Inside a storey: the fog stays out at the far end of the plate.
+      const reach = dest.preset.inside ? Math.max(pose.radius, 24) : pose.radius;
+      scene.fog.far = Math.min(reach * 4.2, cam.far * FOG_FAR_SHARE);
+      scene.fog.near = Math.min(reach * 0.9, scene.fog.far * 0.45);
     }
 
     const [ox, oy] = phonePickOffset(cam, size.width, size.height, s.offX, s.offY) ?? viewOffset(size.width, size.height);

@@ -13,6 +13,7 @@ import {
   type SystemId,
 } from "./hospital";
 import type { ClinicalLayer } from "./hospitalClinical";
+import { MEP_GROUPS } from "./hospitalMep";
 import { TOOL_ORDER, type ToolId } from "./hospitalTools";
 
 /** A MorphLab tool on the opened floor: laying itself out, or done. */
@@ -23,6 +24,14 @@ export type IntroStage = "frame" | "wrap" | "done";
 
 /** Bottom navigation tabs. */
 export type HospitalMode = "overview" | "departments" | "floors" | "mep" | "structure";
+
+/** An element of the converted MEP models: its level (LEVELS index, then the roof) and its index in that level's table. */
+export interface MepRef {
+  level: number;
+  index: number;
+}
+
+export type MepDiscipline = (typeof MEP_GROUPS)[number]["discipline"];
 
 /** Section cuts in the structure tab, 0 = no cut, 1 = cut right through. */
 export interface Cuts {
@@ -42,8 +51,16 @@ interface HospitalState {
   hoverDept: DeptId | null;
   /** Level under the pointer (3D or the level rail), highlighted in both. */
   hoverLevel: LevelId | null;
-  /** MEP systems shown in the MEP tab. */
+  /** Schematic systems (fire, medical gas, electrical: models awaited) and the detailed floors' preview. */
   systems: Record<SystemId, boolean>;
+  /** Service groups of the converted MEP models shown (MEP tab and opened floors), by group id. */
+  mep: Record<string, boolean>;
+  /** MEP element under the pointer (mouse and pen). */
+  mepHover: MepRef | null;
+  /** MEP element picked: its card shows, its system glows, the rest dims. */
+  mepPick: MepRef | null;
+  /** Opened floor seen from inside, under its services: the viewpoint index, or null. */
+  inside: number | null;
   /** Time of day, hours. */
   time: number;
   /** The camera has reached the current destination (labels show on arrival). */
@@ -91,6 +108,13 @@ interface HospitalState {
   setHoverDept: (dept: DeptId | null) => void;
   setHoverLevel: (level: LevelId | null) => void;
   toggleSystem: (id: SystemId) => void;
+  toggleMep: (group: string) => void;
+  /** Every group of a discipline on, or off. */
+  setMepDiscipline: (discipline: MepDiscipline, on: boolean) => void;
+  setMepHover: (ref: MepRef | null) => void;
+  setMepPick: (ref: MepRef | null) => void;
+  /** Inside the opened floor at a viewpoint, or back to the plan view (null). */
+  setInside: (station: number | null) => void;
   setTime: (time: number) => void;
   setArrived: (arrived: boolean) => void;
   touch: () => void;
@@ -130,6 +154,8 @@ interface HospitalState {
 }
 
 const ALL_SYSTEMS = Object.fromEntries(SYSTEM_ORDER.map((id) => [id, true])) as Record<SystemId, boolean>;
+const ALL_MEP: Record<string, boolean> = Object.fromEntries(MEP_GROUPS.map((g) => [g.id, true]));
+const sameRef = (a: MepRef | null, b: MepRef | null) => a === b || (!!a && !!b && a.level === b.level && a.index === b.index);
 
 const INITIAL = {
   mode: "overview" as HospitalMode,
@@ -138,6 +164,10 @@ const INITIAL = {
   hoverDept: null,
   hoverLevel: null,
   systems: ALL_SYSTEMS,
+  mep: ALL_MEP,
+  mepHover: null as MepRef | null,
+  mepPick: null as MepRef | null,
+  inside: null as number | null,
   time: TIME_START,
   arrived: false,
   touched: false,
@@ -179,6 +209,9 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
       journey: null,
       layer: mode === "floors" ? s.layer : null,
       room: mode === "floors" ? s.room : null,
+      inside: null,
+      mepPick: null,
+      mepHover: null,
     })),
   openLevel: (level) =>
     set((s) => ({
@@ -188,6 +221,9 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
       ifc: false,
       arrived: false,
       journey: null,
+      inside: null,
+      mepPick: null,
+      mepHover: null,
       // Another floor starts clean.
       ...(level !== s.level ? { tools: {}, toolQueue: [], toolFocus: null, layer: null, room: null } : {}),
     })),
@@ -199,6 +235,16 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
   setHoverDept: (hoverDept) => set({ hoverDept }),
   setHoverLevel: (hoverLevel) => set((s) => (s.hoverLevel === hoverLevel ? s : { hoverLevel })),
   toggleSystem: (id) => set((s) => ({ systems: { ...s.systems, [id]: !s.systems[id] } })),
+  toggleMep: (group) => set((s) => ({ mep: { ...s.mep, [group]: !s.mep[group] }, touched: true })),
+  setMepDiscipline: (discipline, on) =>
+    set((s) => ({
+      mep: { ...s.mep, ...Object.fromEntries(MEP_GROUPS.filter((g) => g.discipline === discipline).map((g) => [g.id, on])) },
+      touched: true,
+    })),
+  setMepHover: (mepHover) => set((s) => (sameRef(s.mepHover, mepHover) ? s : { mepHover })),
+  setMepPick: (mepPick) => set((s) => (sameRef(s.mepPick, mepPick) ? s : { mepPick, touched: true })),
+  setInside: (inside) =>
+    set((s) => (s.inside === inside ? s : { inside, arrived: false, touched: true, layer: inside !== null ? null : s.layer, room: null })),
   setTime: (time) => set({ time }),
   setArrived: (arrived) => set({ arrived }),
   touch: () => set((s) => (s.touched ? s : { touched: true })),
@@ -309,6 +355,8 @@ export const hospitalFrame = {
   buildShown: 1,
   /** The picked room's centre in world space while its volume shows (phones frame it above the sheet). */
   pickedAt: null as [number, number, number] | null,
+  /** MEP element under the last press (read on pointerdown, before the click): storeys leave that click alone. */
+  mepDown: null as MepRef | null,
 };
 
 /** DOM nodes the 3D scene positions each frame (department pins). */

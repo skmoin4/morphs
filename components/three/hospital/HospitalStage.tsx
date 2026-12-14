@@ -12,7 +12,7 @@ import { FloorDetail } from "./FloorDetail";
 import { HospitalBuilding } from "./HospitalBuilding";
 import { HospitalCamera } from "./HospitalCamera";
 import { Life } from "./Life";
-import { MepSchematic } from "./MepSchematic";
+import { MepModel } from "./MepModel";
 import { PatientJourney } from "./PatientJourney";
 import { Site } from "./Site";
 import { StructureModel } from "./StructureModel";
@@ -37,7 +37,7 @@ function ReadyReporter() {
 /**
  * The /hospital scene in the one persistent canvas (CanvasRoot swaps it in
  * for the MorphLab building): time of day, site, the storey stack, the opened
- * floor, the MEP schematic, department pins and the camera.
+ * floor, the real MEP model, department pins and the camera.
  */
 export function HospitalStage() {
   const isMobile = useIsMobile();
@@ -54,8 +54,9 @@ export function HospitalStage() {
       <Construction />
       <Life cars={isMobile ? 10 : 18} />
       <FloorDetail />
-      <MepSchematic />
       <HospitalCamera />
+      {/* After the camera: picking reads this frame's view. */}
+      <MepModel />
       {/* After the camera, like the pins: its stop labels follow this frame's view. */}
       <PatientJourney />
       {/* After the camera: pins follow this frame's view. */}

@@ -2,7 +2,9 @@
  * The MorphLab tools, run on a detailed hospital floor (P6, FL10): each lays
  * its elements out around the REAL structure of that floor (columns, core
  * walls, beam undersides from the structural model) and on the services
- * already there (lib/hospitalPreview.ts). Every figure the page shows about a
+ * already there: the real ducts and pipes of the converted HVAC and plumbing
+ * models (lib/hospitalMepData.ts), plus the preview of the systems whose
+ * models are still awaited (lib/hospitalPreview.ts). Every figure the page shows about a
  * run (heads placed, rods to beams, circuits per phase) is counted from these
  * layouts, never typed in.
  *
@@ -10,6 +12,8 @@
  */
 import type { HospitalPreset, LevelId, Vec3 } from "./hospital";
 import { floorContext, previewServices, pushRun, SIZES, voidHeights, type FloorContext, type Run } from "./hospitalPreview";
+import { MEP_GROUPS, MEP_LEVELS } from "./hospitalMep";
+import { mepRunsNow } from "./hospitalMepData";
 
 export type ToolId = "sprinkler" | "hangers" | "electrical" | "annotation";
 
@@ -31,6 +35,100 @@ export const RULES = {
 } as const;
 
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
+
+/* ------------------------------------------------------------------ */
+/* The services already on the floor                                  */
+/* ------------------------------------------------------------------ */
+
+/** Air groups: their runs are ducts (trapeze hangers, BOD tags). */
+const AIR_GROUPS: ReadonlySet<string> = new Set(["supply", "return", "exhaust", "fresh", "smoke"]);
+
+/** Tag codes for the real services. */
+const GROUP_CODE: Record<string, string> = {
+  supply: "SA",
+  return: "RA",
+  exhaust: "EA",
+  fresh: "FA",
+  smoke: "SE",
+  chw: "CHW",
+  heating: "HTG",
+  condensate: "CD",
+  cold: "CW",
+  hot: "HW",
+  ro: "RO",
+  drain: "D",
+  rain: "RW",
+  otherPipe: "P",
+  pts: "PTS",
+};
+
+/** A straight run of the converted model, in the floor's frame like the preview's. */
+interface RealRun extends Run {
+  group: string;
+  round: boolean;
+}
+
+/**
+ * The real horizontal runs above this floor's ceiling zone, square to the
+ * plate (the site frame lines the building up with x and z). Null until the
+ * runs are decoded (they load as soon as the scene is up).
+ */
+function realRuns(ctx: FloorContext): { ducts: RealRun[]; pipes: RealRun[] } | null {
+  const runs = mepRunsNow();
+  const li = MEP_LEVELS.findIndex((l) => l.id === ctx.id);
+  if (!runs || li < 0) return null;
+  const [first, count] = MEP_LEVELS[li].runs;
+  const ducts: RealRun[] = [];
+  const pipes: RealRun[] = [];
+  for (let i = first; i < first + count; i++) {
+    const ax = runs.axis[i * 3];
+    const az = runs.axis[i * 3 + 2];
+    // Within about 5° of x or z, and level.
+    const axis = Math.abs(ax) > 0.996 ? "x" : Math.abs(az) > 0.996 ? "z" : null;
+    const length = runs.size[i * 3];
+    if (!axis || length < 0.6) continue;
+    const y = runs.centre[i * 3 + 1] - ctx.elevation;
+    if (y < 1.8 || y > ctx.height) continue;
+    const group = MEP_GROUPS[runs.group[i]];
+    if (!group || (group.discipline !== "hvac" && group.discipline !== "plumbing" && group.id !== "pts")) continue;
+    const w = runs.size[i * 3 + 1];
+    const round = runs.size[i * 3 + 2] === 0;
+    const x = runs.centre[i * 3];
+    const z = runs.centre[i * 3 + 2];
+    const run: RealRun = {
+      system: group.discipline === "hvac" ? "hvac" : "plumbing",
+      x,
+      y,
+      z,
+      axis,
+      length,
+      w,
+      h: round ? w : runs.size[i * 3 + 2],
+      order: ctx.orderAt(x, z),
+      group: group.id,
+      round,
+    };
+    (AIR_GROUPS.has(group.id) ? ducts : pipes).push(run);
+  }
+  return { ducts, pipes };
+}
+
+/**
+ * What the tools hang from and tag: the real HVAC and plumbing runs once
+ * loaded (the preview's stand-ins before that), the preview's cable trays,
+ * medical gas and fire lines (their models are awaited).
+ */
+function baseServices(ctx: FloorContext): { ducts: Run[]; pipes: Run[]; trays: Run[]; real: ReturnType<typeof realRuns> } {
+  const preview = previewServices(ctx.id);
+  const real = realRuns(ctx);
+  if (!real) return { ducts: preview.ducts, pipes: preview.pipes, trays: preview.trays, real };
+  return {
+    ducts: real.ducts,
+    pipes: [...real.pipes, ...preview.pipes.filter((r) => r.system !== "plumbing" && r.system !== "hvac")],
+    trays: preview.trays,
+    real,
+  };
+}
 
 /* ------------------------------------------------------------------ */
 /* Sprinkler Designer                                                 */
@@ -160,7 +258,7 @@ export interface HangerLayout {
 
 /** Supports along every horizontal run at the rule's spacing, each rod cut to the structure above it. */
 function hangers(ctx: FloorContext, withFire: boolean): HangerLayout {
-  const base = previewServices(ctx.id);
+  const base = baseServices(ctx);
   const runs: { run: Run; spacing: number; trapeze: boolean }[] = [
     ...base.ducts.map((run) => ({ run, spacing: RULES.hangers.duct, trapeze: true })),
     ...base.trays.map((run) => ({ run, spacing: RULES.hangers.tray, trapeze: true })),
@@ -322,20 +420,38 @@ const lvl = (m: number) => `${m >= 0 ? "+" : "−"}${Math.abs(m).toFixed(2)}`;
  * bottom of pipe, bottom of tray, and the clearance under the deepest beam.
  */
 function annotation(ctx: FloorContext, withFire: boolean, withLights: boolean): Tag[] {
-  const base = previewServices(ctx.id);
+  const base = baseServices(ctx);
   const H = voidHeights(ctx);
   const tags: Tag[] = [];
   const at = (x: number, y: number, z: number): Vec3 => [x, ctx.elevation + y, z];
   const { fp, spines } = ctx;
+  // The real model: the largest run of each main service, with its size and bottom level.
+  if (base.real) {
+    for (const group of ["supply", "return", "exhaust", "chw", "cold", "hot", "drain"]) {
+      const list = (AIR_GROUPS.has(group) ? base.real.ducts : base.real.pipes).filter((r) => r.group === group);
+      if (!list.length) continue;
+      const biggest = list.reduce((a, b) => (b.w * b.h * Math.min(b.length, 6) > a.w * a.h * Math.min(a.length, 6) ? b : a));
+      const duct = AIR_GROUPS.has(group);
+      tags.push({
+        anchor: at(biggest.x, biggest.y, biggest.z),
+        code: GROUP_CODE[group] ?? group,
+        size: biggest.round ? `Ø${mm(biggest.w)}` : `${mm(biggest.w)}×${mm(biggest.h)}`,
+        level: `${duct ? "BOD" : "BOP"} ${lvl(ctx.elevation + biggest.y - biggest.h / 2)}`,
+        tool: "annotation",
+      });
+    }
+  }
   spines.forEach((spine, i) => {
     const sideX = fp.x + (i % 2 ? 0.22 : -0.22) * fp.width;
-    tags.push({
-      anchor: at(sideX, H.ductMain, spine),
-      code: "SA",
-      size: `${mm(SIZES.ductMain[0])}×${mm(SIZES.ductMain[1])}`,
-      level: `BOD ${lvl(ctx.elevation + H.ductMain - SIZES.ductMain[1] / 2)}`,
-      tool: "annotation",
-    });
+    if (!base.real) {
+      tags.push({
+        anchor: at(sideX, H.ductMain, spine),
+        code: "SA",
+        size: `${mm(SIZES.ductMain[0])}×${mm(SIZES.ductMain[1])}`,
+        level: `BOD ${lvl(ctx.elevation + H.ductMain - SIZES.ductMain[1] / 2)}`,
+        tool: "annotation",
+      });
+    }
     tags.push({
       anchor: at(sideX + 9, H.tray, spine - 3.2),
       code: "CT",
@@ -360,7 +476,7 @@ function annotation(ctx: FloorContext, withFire: boolean, withLights: boolean): 
       });
     }
   });
-  const branch = base.ducts.find((d) => d.axis === "z");
+  const branch = base.real ? null : base.ducts.find((d) => d.axis === "z");
   if (branch) {
     tags.push({
       anchor: at(branch.x, branch.y, branch.z),
@@ -403,7 +519,7 @@ function annotation(ctx: FloorContext, withFire: boolean, withLights: boolean): 
 /** Every duct segment crossing under a beam: the smallest gap between duct top and beam underside. */
 function tightestCrossing(ctx: FloorContext): { x: number; z: number; beam: number; gap: number } | null {
   let best: { x: number; z: number; beam: number; gap: number } | null = null;
-  for (const d of previewServices(ctx.id).ducts) {
+  for (const d of baseServices(ctx).ducts) {
     if (d.axis === "y") continue;
     const hx = d.axis === "x" ? d.length / 2 : d.w / 2;
     const hz = d.axis === "z" ? d.length / 2 : d.w / 2;
@@ -465,7 +581,7 @@ export const sprinklerLayout = (id: LevelId): SprinklerLayout | null => {
 
 export const hangerLayout = (id: LevelId, withFire: boolean): HangerLayout | null => {
   const ctx = floorContext(id);
-  return ctx ? memo(`h|${id}|${withFire}`, () => hangers(ctx, withFire)) : null;
+  return ctx ? memo(`h|${id}|${withFire}|${mepRunsNow() ? 1 : 0}`, () => hangers(ctx, withFire)) : null;
 };
 
 export const electricalLayout = (id: LevelId): ElectricalLayout | null => {
@@ -475,5 +591,5 @@ export const electricalLayout = (id: LevelId): ElectricalLayout | null => {
 
 export const annotationTags = (id: LevelId, withFire: boolean, withLights: boolean): Tag[] => {
   const ctx = floorContext(id);
-  return ctx ? memo(`a|${id}|${withFire}|${withLights}`, () => annotation(ctx, withFire, withLights)) : [];
+  return ctx ? memo(`a|${id}|${withFire}|${withLights}|${mepRunsNow() ? 1 : 0}`, () => annotation(ctx, withFire, withLights)) : [];
 };

@@ -35,7 +35,7 @@ import {
   type Level,
   type LevelId,
 } from "@/lib/hospital";
-import { useHospitalStore } from "@/lib/hospitalStore";
+import { hospitalFrame, useHospitalStore } from "@/lib/hospitalStore";
 import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
 import { isScenePointerTarget } from "@/lib/pointer";
 import { JOURNEY } from "@/lib/hospitalJourney";
@@ -164,8 +164,10 @@ function updateStoreys(parts: readonly LevelParts[], edges: LineBasicMaterial, e
   const glassBase = MathUtils.lerp(GLASS_DAY_OPACITY, GLASS_NIGHT_OPACITY, night);
 
   let moved = false;
+  // Inside the opened floor: the floors above come back down, so its ceiling is the real slab above.
+  const inside = state.mode === "floors" && state.inside !== null;
   parts.forEach((p, i) => {
-    const above = oi >= 0 && i > oi;
+    const above = oi >= 0 && i > oi && !inside;
     const liftTarget = above ? LIFT + (i - oi - 1) * 1.4 : stacked ? stackLift(i) : 0;
     const fadeTarget = above ? 0.86 : 0;
     const prevLift = scene3d.lift[i];
@@ -382,8 +384,9 @@ function Storey({ index, level, mats, edges, groupRef }: StoreyProps) {
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     if (!isScenePointerTarget(e.nativeEvent) || e.delta > CLICK_SLOP) return;
     e.stopPropagation();
-    const { mode, openLevel, touch } = useHospitalStore.getState();
-    if (mode === "mep") return;
+    const { mode, openLevel, touch, inside } = useHospitalStore.getState();
+    // The press landed on a duct or pipe (its card opens), or the visitor is inside a floor.
+    if (mode === "mep" || hospitalFrame.mepDown || inside !== null) return;
     touch();
     openLevel(level.id);
   };

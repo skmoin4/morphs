@@ -392,6 +392,12 @@ function clip(poly, lo, hi) {
   OZ += (ground[2] + ground[3]) / 2;
 }
 
+// The site frame, for the MEP models (tools/ifc/mep.mjs): they share the structure's coordinates.
+writeFileSync(
+  path.join(ROOT, "tools/ifc/frame.json"),
+  JSON.stringify({ angle: ANGLE, baseY: BASE_Y, finishOffset: FINISH_OFFSET, ox: OX, oz: OZ }, null, 2) + "\n",
+);
+
 const buckets = new Map(); // `${group}|${category}` -> number[]
 const push = (group, category, pts) => {
   const key = `${group}|${category}`;

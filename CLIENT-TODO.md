@@ -134,6 +134,13 @@ We have not added testimonials, client logos, awards or performance numbers (suc
 ## 10. Hospital page (`/hospital`)
 
 - [x] **IFC export of the structural model** (received). Levels, floor plates, cores and the structure on the page now come from it.
+- [x] **IFC exports of HVAC, plumbing, kitchen equipment and logistics** (received). Every duct, pipe, fitting, valve and unit on the page now comes from them: the MEP tab, each opened floor and the "Step inside" view.
+- [ ] **IFC exports of the architectural, fire protection, medical gas and electrical models.** These exist only as Revit files (AR, MF, MG, EL); the IFC folder has HVAC, plumbing and the two equipment models. Export them from Revit the same way (IFC2x3, shared coordinates):
+  - **Architectural (AR):** walls, doors, rooms and ceilings, so the inside view shows real rooms and the facade is the real one.
+  - **Fire protection (MF):** sprinklers and fire mains. Until then the page shows them as a preview on P6 / FL10 and says "Model awaited" in the MEP tab.
+  - **Medical gas (MG):** same.
+  - **Electrical (EL):** cable trays, lights and panels. Same.
+- [ ] **Plumbing on FL19 to FL21.** The plumbing export has almost nothing on these three floors (a few metres each, against about 1,000 m on the floors around them). Is that expected, or is part of the model missing from the export?
 - [ ] **Architectural export (IFC or FBX) with the facade.** The structural model has no facade, so the page draws one, labelled "Facade illustrative". Optional: send it if the real facade should show.
 - [ ] **Which architectural level is which structural level, at the top of the tower?** The coordination model names floors up to FL26 (wards FL19 to FL25, royal suites FL26). The structural model stops at F23, with F24 as the roof. For now the page shows wards on FL19 to FL22 and the suites on FL23.
 - [ ] **Can the project be named publicly?** Until we hear back, the page calls it "Hospital tower".

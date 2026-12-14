@@ -108,7 +108,9 @@ export function ClinicalPanel() {
   const setLayer = useHospitalStore((s) => s.setLayer);
   // Phones: an open room data sheet takes this panel's place.
   const sheetOpen = useHospitalStore((s) => s.room !== null && s.layer !== null);
-  if (mode !== "floors" || !id || !DETAILED_LEVELS.includes(id)) return null;
+  // Inside, or with a service picked (its card takes this corner), the plan layers step aside.
+  const aside = useHospitalStore((s) => s.inside !== null || s.mepPick !== null);
+  if (mode !== "floors" || !id || !DETAILED_LEVELS.includes(id) || aside) return null;
   return (
     <section
       aria-labelledby="hospital-clinical-title"

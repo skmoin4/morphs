@@ -17,7 +17,8 @@ import { JourneyCaption, JourneyLabels, useJourneyDriver } from "./Journey";
 import { ToolTags } from "./Tools";
 import { LevelRail } from "./LevelRail";
 import { HoverTip } from "./HoverTip";
-import { DepartmentsPanel, MepPanel, OverviewCard } from "./Panels";
+import { MepElementCard, MepPanel } from "./Mep";
+import { DepartmentsPanel, OverviewCard } from "./Panels";
 import { Pins } from "./Pins";
 import { RoomSheet } from "./RoomSheet";
 import { StructurePanel } from "./Structure";
@@ -77,7 +78,9 @@ export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
         return;
       }
       if (e.key !== "Escape") return;
-      if (s.room !== null) s.pickRoom(null);
+      if (s.mepPick !== null) s.setMepPick(null);
+      else if (s.room !== null) s.pickRoom(null);
+      else if (s.inside !== null) s.setInside(null);
       else if (s.level && s.mode === "floors") s.openLevel(null);
       else if (s.dept) s.pickDept(null);
       else if (s.mode !== "overview") s.setMode("overview");
@@ -182,6 +185,7 @@ export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
       <OverviewCard />
       <DepartmentsPanel />
       <MepPanel />
+      <MepElementCard />
       <StructurePanel />
       <ClinicalPanel />
       <RoomSheet />

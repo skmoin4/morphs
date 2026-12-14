@@ -99,9 +99,9 @@ export function Site({ trees }: { trees: number }) {
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.1);
     const opened = openedLevel();
-    // A basement opened, or the structure tab (its basements show under the ghosted ground).
-    const structure = useHospitalStore.getState().mode === "structure";
-    const target = structure || (opened && levelIndex(opened) < GROUND_INDEX) ? 1 : 0;
+    // A basement opened, or the structure and MEP tabs (their basements show under the ghosted ground).
+    const mode = useHospitalStore.getState().mode;
+    const target = mode === "structure" || mode === "mep" || (opened && levelIndex(opened) < GROUND_INDEX) ? 1 : 0;
     scene3d.groundFade = MathUtils.damp(scene3d.groundFade, target, 5, dt);
     tintSite(mats, tints, 1 - 0.85 * scene3d.groundFade);
   });

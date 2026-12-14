@@ -933,9 +933,9 @@ export const hospital = {
   },
   overview: {
     title: "Inside a hospital tower",
-    body: "Emergency, operating theatres, intensive care, imaging and wards, level by level, with the ducts, pipes and medical gas that keep them running. Pick a department, open a floor, or switch on the MEP systems.",
-    /** Values are counted from lib/hospital.ts. */
-    stats: { levels: "levels", departments: "departments", systems: "MEP systems" },
+    body: "Emergency, operating theatres, intensive care, imaging and wards, level by level, with every duct and pipe that keeps them running. Pick a department, open a floor and step inside, or switch on the MEP systems.",
+    /** Values are counted from lib/hospital.ts and the converted MEP models (lib/hospitalMep.ts). */
+    stats: { levels: "levels", departments: "departments", mep: "MEP elements" },
     cta: "Explore departments",
     /** Takes the drawn facade off so the real structural IFC stands alone. */
     ifc: {
@@ -982,7 +982,9 @@ export const hospital = {
   },
   mep: {
     title: "MEP systems",
-    hint: "Switch systems on and off. Risers run through the cores, mains along every floor.",
+    hint: "Every duct and pipe from the Revit models. Hover a piece to see what it is, click it to follow its system.",
+    hintTouch: "Every duct and pipe from the Revit models. Tap a piece to follow its system.",
+    /** The awaited systems, still shown as a preview on the detailed floors. */
     systems: {
       hvac: "HVAC",
       plumbing: "Plumbing",
@@ -990,8 +992,33 @@ export const hospital = {
       medgas: "Medical gas",
       electrical: "Electrical",
     },
-    // The risers and mains drawn now are a schematic, not the model.
-    schematic: "Schematic. The coordinated Revit services replace it once the models are converted.",
+    /** Groups of the converted models (lib/hospitalMep.ts), by discipline. */
+    disciplines: {
+      hvac: "HVAC",
+      plumbing: "Plumbing",
+      logistics: "Pneumatic tubes and stores",
+      kitchen: "Kitchen equipment",
+    },
+    /** Counted from the converted models (lib/hospitalMep.ts). */
+    totals: { duct: "m of duct", pipe: "m of pipe", elements: "elements" },
+    all: "All",
+    none: "None",
+    source: "From the Revit IFC exports: HVAC, plumbing, kitchen and logistics.",
+    // TODO(client): fire protection, medical gas and electrical IFC exports (MF, MG, EL) to replace the preview.
+    awaited: { label: "Model awaited", systems: "Fire protection, medical gas, electrical" },
+    loading: "Loading the services",
+    /** Element card (click a duct, pipe or piece of equipment). */
+    element: {
+      kinds: { duct: "Duct", pipe: "Pipe", fitting: "Fitting", terminal: "Terminal", valve: "Valve", equipment: "Equipment" },
+      system: "System",
+      level: "Level",
+      length: "Length",
+      onLevel: "This system on this level",
+      pieces: "pieces",
+      noSystem: "Not in a system",
+      clear: "Clear",
+      hint: { mouse: "Click to follow its system", touch: "Tap another piece, or clear" },
+    },
   },
   /** Structure tab (lib/hospitalBuild.ts): the IFC frame, its construction sequence and section cuts. */
   structure: {
@@ -1045,9 +1072,17 @@ export const hospital = {
     noDepartment: "Plant, cores and circulation",
     detailed: {
       badge: "Detailed model",
-      body: "Columns, cores and beams are the Revit structure. Ducts, medical gas and trays are a preview laid around them.",
+      body: "Structure, ducts and pipes are the Revit models. Fire, medical gas and electrical are a preview until their models come in.",
     },
-    standard: "Structure from the Revit model. Services follow level by level.",
+    standard: "Structure, ducts and pipes from the Revit models.",
+    /** Real services on the opened floor, counted from the converted models. */
+    services: "Services on this floor",
+    inside: {
+      enter: "Step inside",
+      exit: "Back to the plan",
+      label: "Viewpoint",
+      hint: "Under the slab, among the services. Drag to look around.",
+    },
     open: "Open floor",
     close: "Back to building",
   },
@@ -1306,7 +1341,7 @@ export const hospital = {
       },
       mep: {
         title: "Behind the walls",
-        body: "Risers climb the cores and mains run along every floor: HVAC, plumbing, fire, medical gas and electrical.",
+        body: "Every duct and pipe of the HVAC and plumbing models, climbing the risers and running along every floor.",
       },
       day: {
         title: "Day and night",
