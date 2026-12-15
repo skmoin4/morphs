@@ -21,7 +21,16 @@ const copy = hospital.mep;
 const fmt = (n: number) => Math.round(n).toLocaleString("en");
 const levelName = (i: number) => (i < LEVELS.length ? LEVELS[i].short : "Roof");
 
-const DISCIPLINES: readonly MepDiscipline[] = ["hvac", "plumbing", "logistics", "kitchen"];
+const DISCIPLINES: readonly MepDiscipline[] = [
+  "hvac",
+  "plumbing",
+  "fire",
+  "medgas",
+  "electrical",
+  "lowcurrent",
+  "logistics",
+  "kitchen",
+];
 const GROUPS_BY_DISCIPLINE = DISCIPLINES.map((d) => ({ id: d, groups: MEP_GROUPS.filter((g) => g.discipline === d) }));
 
 /* ------------------------------------------------------------------ */
@@ -129,17 +138,6 @@ function DisciplineRow({
   );
 }
 
-/** The fire, medical gas and electrical models have not come in: say so, never draw them as real. */
-function Awaited() {
-  return (
-    <p className="mt-3 flex items-center gap-2 text-[12px] text-steel-300 max-md:mt-2 max-md:text-[11px]">
-      <span aria-hidden className="size-2 rounded-full border border-dashed border-steel-300/70" />
-      <span className="shrink-0 font-mono text-[10px] tracking-[0.12em] text-amber-400 uppercase">{copy.awaited.label}</span>
-      {copy.awaited.systems}
-    </p>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 /* MEP tab                                                            */
 /* ------------------------------------------------------------------ */
@@ -167,6 +165,7 @@ export function MepPanel() {
           [
             [MEP_TOTALS.duct, copy.totals.duct],
             [MEP_TOTALS.pipe, copy.totals.pipe],
+            [MEP_TOTALS.tray, copy.totals.tray],
             [MEP_TOTALS.elements, copy.totals.elements],
           ] as const
         ).map(([value, label]) => (
@@ -176,7 +175,7 @@ export function MepPanel() {
           </div>
         ))}
       </dl>
-      <div className="mt-3 flex flex-col gap-1.5 max-md:hidden">
+      <div className="hospital-scroll mt-3 flex max-h-[min(19rem,36dvh)] flex-col gap-1.5 overflow-y-auto pr-1 pb-8 mask-[linear-gradient(180deg,#000_calc(100%-2rem),transparent)] max-md:hidden">
         {GROUPS_BY_DISCIPLINE.map((d) => (
           <DisciplineRow key={d.id} id={d.id} groups={d.groups} />
         ))}
@@ -187,8 +186,7 @@ export function MepPanel() {
           <GroupChip key={g.id} group={g} />
         ))}
       </div>
-      <Awaited />
-      <p className="mt-2 hidden font-mono text-[10px] tracking-[0.06em] text-steel-300/80 sm:block">{copy.source}</p>
+      <p className="mt-3 hidden font-mono text-[10px] tracking-[0.06em] text-steel-300/80 sm:block">{copy.source}</p>
     </section>
   );
 }

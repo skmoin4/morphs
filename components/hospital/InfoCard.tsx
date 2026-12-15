@@ -3,28 +3,28 @@
 import type { CSSProperties } from "react";
 import { hospital } from "@/lib/content";
 import { DETAILED_LEVELS, deptAccent, deptsOnLevel, levelById, levelIndex } from "@/lib/hospital";
+import { hasInterior } from "@/lib/hospitalArchData";
 import { formatQuantity, levelQuantities } from "@/lib/hospitalBuild";
 import { useHospitalStore } from "@/lib/hospitalStore";
 import { DeptIcon } from "./DeptIcon";
 import { FloorServices } from "./Mep";
-import { SystemToggles } from "./Panels";
+import { FloorRooms, FloorViewSwitch } from "./Rooms";
 import { ToolPanel } from "./Tools";
-
-/** Systems still drawn as a preview on the detailed floors: their models are awaited. */
-const AWAITED = ["fire", "medgas", "electrical"] as const;
 
 const formatElevation = (m: number) => `${m >= 0 ? "+" : "−"}${Math.abs(m).toFixed(2)} m`;
 
 /**
- * The picked level (department or floor): what is on it, whether its full
- * model is in, and the next step (open it / back to the building).
+ * The picked level (department or floor): what is on it, and the next step
+ * (open it / back to the building). An opened floor shows its rooms (the
+ * hotspots' list) or its services, and the MorphLab tools on the tools
+ * floors. Standing in a room, the room card takes its place.
  */
 export function InfoCard() {
   const mode = useHospitalStore((s) => s.mode);
   const id = useHospitalStore((s) => s.level);
-  const systems = useHospitalStore((s) => s.systems);
-  const toggle = useHospitalStore((s) => s.toggleSystem);
   const openLevel = useHospitalStore((s) => s.openLevel);
+  const floorView = useHospitalStore((s) => s.floorView);
+  const inRoom = useHospitalStore((s) => s.space !== null);
   const pickDept = useHospitalStore((s) => s.pickDept);
   // Phones: a clinical layer takes the floor, so the services and tools step aside in the card.
   const layered = useHospitalStore((s) => s.layer !== null);
@@ -32,7 +32,7 @@ export function InfoCard() {
   const sheetOpen = useHospitalStore((s) => s.room !== null && s.layer !== null);
   // Phones, inside: the viewpoints only, so the view shows.
   const inside = useHospitalStore((s) => s.inside !== null);
-  if (!id || (mode !== "floors" && mode !== "departments")) return null;
+  if (!id || (mode !== "floors" && mode !== "departments") || (mode === "floors" && inRoom)) return null;
 
   const level = levelById(id);
   const quantities = levelQuantities(id);
@@ -40,8 +40,10 @@ export function InfoCard() {
   const detailed = DETAILED_LEVELS.includes(id);
   const opened = mode === "floors";
   const basement = levelIndex(id) < levelIndex("P0");
-  // Phones, opened floor: only the level, the system switches and Back, so the plate shows.
+  // Phones, opened floor: only the level, the view switch and Back, so the plate shows.
   const slim = opened ? "max-md:hidden" : "";
+  const interior = opened && hasInterior(id);
+  const roomsView = interior && floorView === "rooms";
 
   return (
     <aside
@@ -57,7 +59,10 @@ export function InfoCard() {
       <p className={`mt-1 font-mono text-[11px] text-steel-300/80 ${slim}`}>
         {hospital.info.elevation} {formatElevation(level.elevation)}
       </p>
-      <dl className={`mt-3 grid grid-cols-3 gap-2 ${slim} ${opened && detailed ? "[@media(max-height:960px)]:hidden" : ""}`}>
+      {interior && <FloorViewSwitch className="mt-3 max-md:mt-2" />}
+      <dl
+        className={`mt-3 grid grid-cols-3 gap-2 ${slim} ${opened && detailed ? "[@media(max-height:960px)]:hidden" : ""} ${roomsView ? "hidden" : ""}`}
+      >
         {(
           [
             [hospital.info.quantities.concrete, `${formatQuantity(quantities.volume)} m³`],
@@ -94,7 +99,8 @@ export function InfoCard() {
         )}
       </div>
 
-      {opened && !(layered && detailed) && <FloorServices id={id} slim={slim} />}
+      {roomsView && !(layered && detailed) && <FloorRooms id={id} slim={slim} />}
+      {opened && !roomsView && !(layered && detailed) && <FloorServices id={id} slim={slim} />}
 
       {detailed ? (
         <div
@@ -102,10 +108,9 @@ export function InfoCard() {
         >
           <p className={`inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.14em] text-cyan-300 uppercase ${slim}`}>
             <span aria-hidden className="size-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_var(--cyan-300)]" />
-            {hospital.info.detailed.badge} · {hospital.previewTag}
+            {hospital.info.detailed.badge}
           </p>
           {!opened && <p className="mt-1.5 text-xs leading-relaxed text-steel-300 max-md:hidden">{hospital.info.detailed.body}</p>}
-          {opened && <SystemToggles systems={systems} toggle={toggle} ids={AWAITED} compact className="mt-3 max-md:mt-0" />}
           {opened && <ToolPanel id={id} />}
         </div>
       ) : (

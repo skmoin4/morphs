@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
+import { useGLTF } from "@react-three/drei";
 import {
   Color,
   InstancedMesh,
@@ -13,6 +14,7 @@ import {
   type Group,
   type Intersection,
   type Material,
+  type Object3D,
   type Raycaster,
 } from "three";
 import {
@@ -40,6 +42,7 @@ import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
 import { isScenePointerTarget } from "@/lib/pointer";
 import { JOURNEY } from "@/lib/hospitalJourney";
 import { MODEL_ROOF } from "@/lib/hospitalModel";
+import { FACADE_URL, hasInterior, PLAN_CUT } from "@/lib/hospitalArchData";
 import { INTRO_DROP, openedLevel, scene3d, seeThrough, setEmissive, skinsOff } from "./sceneState";
 import { signTexture } from "./signs";
 import {
@@ -47,6 +50,7 @@ import {
   disposeStoreyMaterials,
   GLASS_DAY,
   GLASS_NIGHT,
+  NO_CUT,
   OVERHANG,
   storeyGeometry,
   unitBox,
@@ -66,8 +70,8 @@ const AFTERGLOW = 3;
 const ABOVE_GROUND = LEVELS.length - GROUND_INDEX;
 /**
  * Opening build-up: the real IFC frame rises storey by storey (FRAME_SECONDS),
- * stands alone a moment (FRAME_HOLD), then the illustrative facade wraps it
- * from the bottom up (WRAP_SECONDS), each storey glowing as it closes.
+ * stands alone a moment (FRAME_HOLD), then the facade wraps it from the
+ * bottom up (WRAP_SECONDS), each storey glowing as it closes.
  */
 const FRAME_SECONDS = 3.6;
 const FRAME_HOLD = 1.2;
@@ -79,6 +83,11 @@ const INTRO_SECONDS = WRAP_START + (WRAP_SECONDS * (RISE + AFTERGLOW)) / RISE;
 /** Glass opacity by day (reflective) and at night (the lit rooms show through). */
 const GLASS_DAY_OPACITY = 0.52;
 const GLASS_NIGHT_OPACITY = 0.22;
+/** The real envelope's glazing: a touch clearer, its own tint comes from the model. */
+const SKIN_GLASS_DAY = 0.5;
+const SKIN_GLASS_NIGHT = 0.26;
+/** The plan cut slides down from above the opened storey to its cut height, per second (eased). */
+const CUT_DAMP = 3.2;
 
 /** Accent of a level's first department (the exploded stack is colour-coded by them). */
 const LEVEL_ACCENT = LEVELS.map((l) => {
@@ -93,6 +102,8 @@ interface LevelParts {
   group: Group | null;
   mats: StoreyMaterials;
   highlight: number;
+  /** The real envelope rides in this storey (the drawn band, glass and fins step aside). */
+  real: boolean;
 }
 
 /** Levels lit by the department in focus (reused every frame). */
@@ -120,6 +131,48 @@ function gatedRaycast(index: number) {
 function setOpacity(m: Material, opacity: number) {
   m.opacity = opacity;
   m.depthWrite = opacity > 0.6;
+}
+
+/**
+ * Opacity with transparency only while it fades: solid, a double-sided
+ * material is one ordinary opaque draw instead of two sorted ones (both
+ * program variants stay cached after the first switch).
+ */
+function setFade(m: Material, opacity: number) {
+  setOpacity(m, opacity);
+  const transparent = opacity < 0.999;
+  if (m.transparent !== transparent) {
+    m.transparent = transparent;
+    m.needsUpdate = true;
+  }
+}
+
+/**
+ * The opened floor's plan cut (world y, or NO_CUT): on while its interior is
+ * seen from above, sliding down from over the storey when it opens.
+ */
+let cutRel = 0;
+let cutFor = -1;
+function updateCut(oi: number, instant: boolean, dt: number) {
+  const s = useHospitalStore.getState();
+  if (oi < 0 || s.mode !== "floors") {
+    cutFor = -1;
+    scene3d.cutY = NO_CUT;
+    scene3d.cutOn = 0;
+    return;
+  }
+  const level = LEVELS[oi];
+  const above = level.height + 0.6;
+  if (cutFor !== oi) {
+    cutFor = oi;
+    cutRel = above;
+  }
+  const want = hasInterior(level.id) && s.inside === null && s.space === null;
+  const target = want ? PLAN_CUT : above;
+  cutRel = instant ? target : MathUtils.damp(cutRel, target, CUT_DAMP, dt);
+  if (Math.abs(cutRel - target) < 0.002) cutRel = target;
+  scene3d.cutOn = MathUtils.clamp((above - cutRel) / (above - PLAN_CUT), 0, 1);
+  scene3d.cutY = cutRel >= above - 0.001 ? NO_CUT : level.elevation + cutRel;
 }
 
 /**
@@ -164,8 +217,11 @@ function updateStoreys(parts: readonly LevelParts[], edges: LineBasicMaterial, e
   const glassBase = MathUtils.lerp(GLASS_DAY_OPACITY, GLASS_NIGHT_OPACITY, night);
 
   let moved = false;
-  // Inside the opened floor: the floors above come back down, so its ceiling is the real slab above.
-  const inside = state.mode === "floors" && state.inside !== null;
+  updateCut(oi, instant, dt);
+  const skinGlassBase = MathUtils.lerp(SKIN_GLASS_DAY, SKIN_GLASS_NIGHT, night);
+  // Inside the opened floor (under its services, or standing in a room): the floors above come
+  // back down, so its ceiling is the real slab above.
+  const inside = state.mode === "floors" && (state.inside !== null || state.space !== null);
   parts.forEach((p, i) => {
     const above = oi >= 0 && i > oi && !inside;
     const liftTarget = above ? LIFT + (i - oi - 1) * 1.4 : stacked ? stackLift(i) : 0;
@@ -197,13 +253,25 @@ function updateStoreys(parts: readonly LevelParts[], edges: LineBasicMaterial, e
     g.visible = shown && scene3d.fade[i] < 0.995 && clad > 0.005;
     g.position.y = p.level.elevation + scene3d.lift[i] + (1 - grow) * INTRO_DROP;
     g.scale.y = Math.max(0.001, grow);
-    // A clinical layer on the opened floor: its rooms take the clicks (room data sheets), not the storey.
-    const roomsPickable = i === oi && state.layer !== null;
-    HIT_ACTIVE[i] = g.visible && scene3d.fade[i] < 0.5 && grow >= 1 && clad > 0.5 && !roomsPickable;
+    // A clinical layer, or the real rooms, on the opened floor: they take the clicks, not the storey.
+    // Walking a floor, the storeys take none (a click walks).
+    const roomsPickable = i === oi && (state.layer !== null || scene3d.roomsLive);
+    HIT_ACTIVE[i] = g.visible && scene3d.fade[i] < 0.5 && grow >= 1 && clad > 0.5 && !roomsPickable && state.space === null;
 
     const isOpen = i === oi;
     const solid = (1 - scene3d.fade[i]) * clad;
-    const { slab, roof, band, glass, fin, interior } = p.mats;
+    const { slab, roof, band, glass, fin, interior, skin: skinMat, skinGlass } = p.mats;
+    // The real envelope: the drawn band, glass and fins step aside for it.
+    band.visible = glass.visible = fin.visible = !p.real;
+    // The opened floor's own finishes take the place of the drawn slab once its interior is in.
+    slab.visible = !(isOpen && scene3d.interior === i);
+    if (p.real) {
+      // Opened storey: cut at plan height like a drawing, solid below the cut.
+      setFade(skinMat, solid * (1 - 0.85 * x));
+      skinGlass.opacity = skinGlassBase * solid * (isOpen ? 0.55 : 1) * (1 - 0.85 * x);
+      p.mats.cut.constant = isOpen ? scene3d.cutY : NO_CUT;
+      p.mats.capMix.value = isOpen ? scene3d.cutOn : 0;
+    }
     // Opened storey: skin almost gone so the plate inside reads. X-ray: a ghost of the frame only.
     setOpacity(slab, solid * (1 - 0.75 * x));
     setOpacity(roof, isOpen ? 0 : solid * (1 - 0.75 * x));
@@ -237,6 +305,10 @@ function updateStoreys(parts: readonly LevelParts[], edges: LineBasicMaterial, e
     band.emissiveIntensity = hl * 1.6;
     glass.emissive.copy(accentColor);
     glass.emissiveIntensity = hl * 0.7;
+    skinMat.emissive.copy(accentColor);
+    skinMat.emissiveIntensity = hl * 0.32;
+    skinGlass.emissive.copy(accentColor);
+    skinGlass.emissiveIntensity = hl * 0.75;
   });
   // A storey hovered in the scene that stops taking the pointer (faded, lifted
   // away) drops its hover, even with the pointer standing still.
@@ -288,12 +360,14 @@ const hitMaterial = new MeshBasicMaterial({ visible: false });
 
 /**
  * The hospital as a stack of storeys (B6 to FL23), each its own group so the
- * floors above an opened level can lift away. ILLUSTRATIVE geometry (see
- * storey.ts): slab and proud edge band, recessed glass, fins and lit rooms,
- * on the structural model's plates. The real structure (StructureModel.tsx)
- * rises first on every visit and the facade wraps it; it shows again when a
- * floor is open, in the stack, in the x-ray and in the overview's IFC view. Clicking a storey opens
- * it; hovering highlights it (and its row in the level rail).
+ * floors above an opened level can lift away. Each storey carries its piece
+ * of the real envelope (facade.glb from the architectural IFC: curtain walls,
+ * fins, louvres, panels) once it loads; until then, and wherever the model
+ * has none, the drawn skin of storey.ts stands in. Lit rooms glow behind the
+ * glass. The real structure (StructureModel.tsx) rises first on every visit
+ * and the facade wraps it; it shows again when a floor is open, in the
+ * stack, in the x-ray and in the overview's IFC view. Clicking a storey
+ * opens it; hovering highlights it (and its row in the level rail).
  */
 export function HospitalBuilding() {
   const edgeMaterial = useMemo(
@@ -302,7 +376,7 @@ export function HospitalBuilding() {
   );
   // Mutable per storey: the group ref and the eased highlight are written in place.
   const parts = useMemo<LevelParts[]>(
-    () => LEVELS.map((level, i) => ({ level, group: null, highlight: 0, mats: createStoreyMaterials(level, i) })),
+    () => LEVELS.map((level, i) => ({ level, group: null, highlight: 0, real: false, mats: createStoreyMaterials(level, i) })),
     [],
   );
   useEffect(
@@ -338,12 +412,90 @@ export function HospitalBuilding() {
           }}
         />
       ))}
+      {/* The real envelope loads on its own: the drawn skin stands in until it has. */}
+      <Suspense fallback={null}>
+        <Facade parts={parts} />
+      </Suspense>
       <PodiumRoof />
       <TowerRoof />
       <Entrance />
     </group>
   );
 }
+
+const noRaycast = () => {};
+
+/** Revit's glass colours are flat primaries: toned towards a clear, slightly blue glass. */
+const GLASS_TONE = new Color("#9db8c8");
+const GLASS_TONE_MIX = 0.7;
+const toneColor = new Color();
+
+/** Tones a glass mesh's vertex colours once (the GLTF cache keeps the geometry between visits). */
+function toneGlass(mesh: Mesh) {
+  const g = mesh.geometry;
+  if (g.userData.toned) return;
+  g.userData.toned = true;
+  const c = g.getAttribute("color");
+  if (!c) return;
+  for (let i = 0; i < c.count; i++) {
+    toneColor.setRGB(c.getX(i), c.getY(i), c.getZ(i)).lerp(GLASS_TONE, GLASS_TONE_MIX);
+    c.setXYZ(i, toneColor.r, toneColor.g, toneColor.b);
+  }
+  c.needsUpdate = true;
+}
+
+/**
+ * Moves each level's envelope node into its storey's group (so it lifts,
+ * fades, glows and builds with it) and gives it that storey's own skin
+ * materials; the roof's piece rides on the top storey. Returns the undo.
+ * Module-level: the storey parts are only written here and in updateStoreys.
+ */
+function attachFacade(nodes: readonly Object3D[], parts: readonly LevelParts[], home: Object3D): () => void {
+  const top = parts.length - 1;
+  const placed: Object3D[] = [];
+  for (const node of nodes) {
+    const i = node.name === "roof" ? top : levelIndex(node.name);
+    const p = parts[i];
+    if (!p?.group) continue;
+    // The converter bakes each level's elevation into its node; the storey group carries it here.
+    node.userData.baseY ??= node.position.y;
+    node.position.y = (node.userData.baseY as number) - p.level.elevation;
+    node.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      o.userData.glass ??= (o.material as Material).name === "glass";
+      const isGlass = o.userData.glass as boolean;
+      if (isGlass) toneGlass(o);
+      o.material = isGlass ? p.mats.skinGlass : p.mats.skin;
+      o.castShadow = !isGlass;
+      o.receiveShadow = !isGlass;
+      o.renderOrder = isGlass ? 2 : 0;
+      o.raycast = noRaycast;
+    });
+    p.group.add(node);
+    placed.push(node);
+    p.real = true;
+  }
+  scene3d.moved = true;
+  return () => {
+    for (const node of placed) {
+      node.position.y = node.userData.baseY as number;
+      home.add(node);
+    }
+    parts.forEach((p) => (p.real = false));
+    scene3d.moved = true;
+  };
+}
+
+/** The real envelope (tools/ifc/arch.mjs), one node per level, worn by the storeys once it loads. */
+function Facade({ parts }: { parts: readonly LevelParts[] }) {
+  const gltf = useGLTF(FACADE_URL);
+  // The level nodes, read once: they move into the storeys and back to the model on cleanup.
+  const nodes = useMemo(() => [...gltf.scene.children], [gltf]);
+  useLayoutEffect(() => attachFacade(nodes, parts, gltf.scene), [gltf, nodes, parts]);
+  return null;
+}
+
+useGLTF.preload(FACADE_URL);
 
 interface StoreyProps {
   index: number;

@@ -11,6 +11,7 @@ import { DeptPins } from "./DeptPins";
 import { FloorDetail } from "./FloorDetail";
 import { HospitalBuilding } from "./HospitalBuilding";
 import { HospitalCamera } from "./HospitalCamera";
+import { InteriorModel } from "./InteriorModel";
 import { Life } from "./Life";
 import { MepModel } from "./MepModel";
 import { PatientJourney } from "./PatientJourney";
@@ -19,6 +20,20 @@ import { StructureModel } from "./StructureModel";
 
 /** Frames drawn after the environment is on before the loader lifts (shaders compiled, shadows baked). */
 const READY_FRAMES = 4;
+
+/** Contact shadows (the composer's ambient occlusion) while the visitor stands inside a room. */
+function InteriorShade() {
+  useEffect(() => {
+    const setAO = useAppStore.getState().setInteriorAO;
+    setAO(useHospitalStore.getState().space !== null);
+    const off = useHospitalStore.subscribe((s) => setAO(s.space !== null));
+    return () => {
+      off();
+      setAO(false);
+    };
+  }, []);
+  return null;
+}
 
 /** Tells the page when the scene is really on screen. */
 function ReadyReporter() {
@@ -55,6 +70,8 @@ export function HospitalStage() {
       <Life cars={isMobile ? 10 : 18} />
       <FloorDetail />
       <HospitalCamera />
+      {/* After the camera: its hotspots and the room view's mini plan follow this frame's view. */}
+      <InteriorModel />
       {/* After the camera: picking reads this frame's view. */}
       <MepModel />
       {/* After the camera, like the pins: its stop labels follow this frame's view. */}
@@ -62,6 +79,7 @@ export function HospitalStage() {
       {/* After the camera: pins follow this frame's view. */}
       <DeptPins />
       <ReadyReporter />
+      <InteriorShade />
     </>
   );
 }

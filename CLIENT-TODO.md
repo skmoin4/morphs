@@ -134,20 +134,21 @@ We have not added testimonials, client logos, awards or performance numbers (suc
 ## 10. Hospital page (`/hospital`)
 
 - [x] **IFC export of the structural model** (received). Levels, floor plates, cores and the structure on the page now come from it.
-- [x] **IFC exports of HVAC, plumbing, kitchen equipment and logistics** (received). Every duct, pipe, fitting, valve and unit on the page now comes from them: the MEP tab, each opened floor and the "Step inside" view.
-- [ ] **IFC exports of the architectural, fire protection, medical gas and electrical models.** These exist only as Revit files (AR, MF, MG, EL); the IFC folder has HVAC, plumbing and the two equipment models. Export them from Revit the same way (IFC2x3, shared coordinates):
-  - **Architectural (AR):** walls, doors, rooms and ceilings, so the inside view shows real rooms and the facade is the real one.
-  - **Fire protection (MF):** sprinklers and fire mains. Until then the page shows them as a preview on P6 / FL10 and says "Model awaited" in the MEP tab.
-  - **Medical gas (MG):** same.
-  - **Electrical (EL):** cable trays, lights and panels. Same.
-- [ ] **Plumbing on FL19 to FL21.** The plumbing export has almost nothing on these three floors (a few metres each, against about 1,000 m on the floors around them). Is that expected, or is part of the model missing from the export?
-- [ ] **Architectural export (IFC or FBX) with the facade.** The structural model has no facade, so the page draws one, labelled "Facade illustrative". Optional: send it if the real facade should show.
-- [ ] **Which architectural level is which structural level, at the top of the tower?** The coordination model names floors up to FL26 (wards FL19 to FL25, royal suites FL26). The structural model stops at F23, with F24 as the roof. For now the page shows wards on FL19 to FL22 and the suites on FL23.
+- [x] **IFC exports of HVAC, plumbing, kitchen equipment and logistics** (received).
+- [x] **IFC exports of the architectural, interiors, fire protection, medical gas, electrical and low-current models** (received). The facade, every floor's walls, doors, rooms, finishes and furniture, and all the services on the page (MEP tab, each opened floor, "Step inside") now come from the Revit models. The "Facade illustrative" and "Model awaited" labels are gone.
+- [x] **Level names at the top of the tower** (resolved). The architectural models use the same level names as the structure (FL10 to FL23, no FL13). The page follows them: VIP suites on FL22, plant on FL17 and FL23.
+- [ ] **Second electrical model (EL-0002).** It came only as a Revit file. What does it hold? If it should show on the page, export it as IFC like EL-0001.
+- [ ] **FL19 to FL21: fit-out and plumbing.** These floors have walls, doors and rooms, but the interiors export has no ceilings, floor finishes or furniture on them, and the plumbing export has only a few metres each (about 1,000 m on the floors around them). The page shows them with a note saying the fit-out is not in the model yet. Is that expected, or is part of the model missing from the export?
+- [ ] **Patient bedrooms on the ward floors.** On FL15, FL16 and FL18 to FL22 the bedrooms are not Revit rooms; only their en-suites are. So the page can't point at a bedroom or let you step into one there. If the bedrooms should show, add rooms for them in Revit and export again.
+- [ ] **Medical equipment.** The furniture export has 17 beds in the whole building and no other medical equipment (theatre lights, pendants, imaging). So the page now draws an illustrative set by room type: ICU and resuscitation beds with headwalls, monitors, drip stands and ventilators; theatre tables with surgical lights, pendants and anaesthesia machines; CT and X-ray rooms; couches in treatment rooms; incubators in neonatal rooms. It is placed against each room's real walls and always labelled "illustrative, not in the Revit model", and visitors can hide it. If there is a medical equipment model, send it as IFC and it will replace the illustrative set.
+- [ ] **Light fittings.** Only some floors' interiors model their light fittings (FL10 has none, P5 and P6 very few), and the electrical model holds power, not lighting. The page lights the rooms without fittings from an even ceiling grid. If there is a lighting model, send it as IFC so the room lighting follows the real fittings.
+- [ ] **Door colours.** Every door leaf in the architectural export comes out pure black (no colour on the door material). The page shows those leaves in a neutral light grey. Tell us the real door finish if it should match.
 - [ ] **Can the project be named publicly?** Until we hear back, the page calls it "Hospital tower".
-- [ ] **Is there a helipad?** The structural model has none. The page shows a raised helideck above the roof's plant screen. We will remove it if there isn't one.
+- [ ] **Is there a helipad?** Neither the structural nor the architectural models have one. The page shows a raised helideck above the roof's plant screen. We will remove it if there isn't one.
 - [ ] **MorphLab tool rules for the live demo on P6 / FL10.** Sprinkler spacing, hanger spacing, circuit size and phase rules are sample values. Send the plugins' defaults.
+- [ ] **Photoreal room views (optional).** Visitors can now walk through each floor in first person, on the real model with its own colours and furniture. The reference video's photoreal interiors are AI-generated. To get that look on real rooms, send 360° panoramas rendered from the Revit model (Enscape, Twinmotion or similar) for the rooms to feature. They can open from each room's walk card.
 - [ ] **Construction programme (optional).** The Structure tab plays an illustrative bottom-up sequence, level by level, with no dates. Send the contractor's programme if it should follow the real order.
-- [ ] **Clinical design rules and room layout.** The air pressure, air change, medical gas outlet and power branch rules are sample values after ASHRAE 170 and NFPA 99. The rooms are illustrative, placed on the real column grid. Send the engineer of record's values and the architectural layout of P6 (theatres) and FL10 (ICU).
+- [ ] **Clinical design rules.** The air pressure, air change, medical gas outlet and power branch rules in the clinical layers are sample values after ASHRAE 170 and NFPA 99, on an illustrative room layout of P6 (theatres) and FL10 (ICU). Send the engineer of record's values. Now that the architectural model is in, the layers can move onto its real rooms.
 
 ---
 
@@ -177,6 +178,7 @@ Every placeholder in the code is marked `TODO(client)`. Search for that marker t
 | Form destination                                                    | `lib/contact.ts` (`submitDemoRequest`), `lib/content.ts` (`contact.form.notConnected`) |
 | Legal pages                                                         | `lib/content.ts` (`footer`)                                                            |
 | Production domain (falls back to the Vercel URL)                    | `lib/content.ts` (`site.url`), `lib/siteUrl.ts`                                        |
+| Hospital page: project name, helideck, tool and clinical rules      | `lib/content.ts` (`hospital`); `lib/hospital*.ts`                                      |
 
 After the logo or the building changes, also refresh:
 

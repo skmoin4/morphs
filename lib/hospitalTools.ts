@@ -2,15 +2,15 @@
  * The MorphLab tools, run on a detailed hospital floor (P6, FL10): each lays
  * its elements out around the REAL structure of that floor (columns, core
  * walls, beam undersides from the structural model) and on the services
- * already there: the real ducts and pipes of the converted HVAC and plumbing
- * models (lib/hospitalMepData.ts), plus the preview of the systems whose
- * models are still awaited (lib/hospitalPreview.ts). Every figure the page shows about a
- * run (heads placed, rods to beams, circuits per phase) is counted from these
- * layouts, never typed in.
+ * already there: the real ducts, pipes and cable trays of the converted MEP
+ * models (lib/hospitalMepData.ts; lib/hospitalPreview.ts stands in only until
+ * they have decoded). Every figure the page shows about a run (heads placed,
+ * rods to beams, circuits per phase) is counted from these layouts, never
+ * typed in.
  *
  * The rules (spacings, loop sizes) are sample values for the demo.
  */
-import type { HospitalPreset, LevelId, Vec3 } from "./hospital";
+import type { HospitalPreset, LevelId, SystemId, Vec3 } from "./hospital";
 import { floorContext, previewServices, pushRun, SIZES, voidHeights, type FloorContext, type Run } from "./hospitalPreview";
 import { MEP_GROUPS, MEP_LEVELS } from "./hospitalMep";
 import { mepRunsNow } from "./hospitalMepData";
@@ -60,7 +60,31 @@ const GROUP_CODE: Record<string, string> = {
   rain: "RW",
   otherPipe: "P",
   pts: "PTS",
+  sprinkler: "SP",
+  hydrant: "FH",
+  o2: "O₂",
+  vac: "VAC",
+  air: "MA",
+  surgicalAir: "SA7",
+  n2o: "N₂O",
+  agss: "AGSS",
+  trayNormal: "CT",
+  trayEssential: "CT-E",
+  trayLife: "CT-LS",
+  lcTray: "ELV",
 };
+
+/** Disciplines whose straight runs the tools see, and the system each counts as. */
+const RUN_SYSTEM: Partial<Record<string, SystemId>> = {
+  hvac: "hvac",
+  plumbing: "plumbing",
+  fire: "fire",
+  medgas: "medgas",
+  electrical: "electrical",
+  lowcurrent: "electrical",
+};
+/** Their runs are cable trays (trapeze hangers, BOT tags). */
+const TRAY_DISCIPLINES: ReadonlySet<string> = new Set(["electrical", "lowcurrent"]);
 
 /** A straight run of the converted model, in the floor's frame like the preview's. */
 interface RealRun extends Run {
@@ -73,13 +97,14 @@ interface RealRun extends Run {
  * plate (the site frame lines the building up with x and z). Null until the
  * runs are decoded (they load as soon as the scene is up).
  */
-function realRuns(ctx: FloorContext): { ducts: RealRun[]; pipes: RealRun[] } | null {
+function realRuns(ctx: FloorContext): { ducts: RealRun[]; pipes: RealRun[]; trays: RealRun[] } | null {
   const runs = mepRunsNow();
   const li = MEP_LEVELS.findIndex((l) => l.id === ctx.id);
   if (!runs || li < 0) return null;
   const [first, count] = MEP_LEVELS[li].runs;
   const ducts: RealRun[] = [];
   const pipes: RealRun[] = [];
+  const trays: RealRun[] = [];
   for (let i = first; i < first + count; i++) {
     const ax = runs.axis[i * 3];
     const az = runs.axis[i * 3 + 2];
@@ -90,13 +115,14 @@ function realRuns(ctx: FloorContext): { ducts: RealRun[]; pipes: RealRun[] } | n
     const y = runs.centre[i * 3 + 1] - ctx.elevation;
     if (y < 1.8 || y > ctx.height) continue;
     const group = MEP_GROUPS[runs.group[i]];
-    if (!group || (group.discipline !== "hvac" && group.discipline !== "plumbing" && group.id !== "pts")) continue;
+    const system = group ? (group.id === "pts" ? "plumbing" : RUN_SYSTEM[group.discipline]) : undefined;
+    if (!group || !system) continue;
     const w = runs.size[i * 3 + 1];
     const round = runs.size[i * 3 + 2] === 0;
     const x = runs.centre[i * 3];
     const z = runs.centre[i * 3 + 2];
     const run: RealRun = {
-      system: group.discipline === "hvac" ? "hvac" : "plumbing",
+      system,
       x,
       y,
       z,
@@ -108,26 +134,23 @@ function realRuns(ctx: FloorContext): { ducts: RealRun[]; pipes: RealRun[] } | n
       group: group.id,
       round,
     };
-    (AIR_GROUPS.has(group.id) ? ducts : pipes).push(run);
+    (TRAY_DISCIPLINES.has(group.discipline) ? trays : AIR_GROUPS.has(group.id) ? ducts : pipes).push(run);
   }
-  return { ducts, pipes };
+  return { ducts, pipes, trays };
 }
 
 /**
- * What the tools hang from and tag: the real HVAC and plumbing runs once
- * loaded (the preview's stand-ins before that), the preview's cable trays,
- * medical gas and fire lines (their models are awaited).
+ * What the tools hang from and tag: the real ducts, pipes (fire mains and
+ * medical gas included) and cable trays once decoded; the preview's
+ * stand-ins only before that.
  */
 function baseServices(ctx: FloorContext): { ducts: Run[]; pipes: Run[]; trays: Run[]; real: ReturnType<typeof realRuns> } {
-  const preview = previewServices(ctx.id);
   const real = realRuns(ctx);
-  if (!real) return { ducts: preview.ducts, pipes: preview.pipes, trays: preview.trays, real };
-  return {
-    ducts: real.ducts,
-    pipes: [...real.pipes, ...preview.pipes.filter((r) => r.system !== "plumbing" && r.system !== "hvac")],
-    trays: preview.trays,
-    real,
-  };
+  if (!real) {
+    const preview = previewServices(ctx.id);
+    return { ducts: preview.ducts, pipes: preview.pipes, trays: preview.trays, real };
+  }
+  return { ducts: real.ducts, pipes: real.pipes, trays: real.trays, real };
 }
 
 /* ------------------------------------------------------------------ */
@@ -427,16 +450,21 @@ function annotation(ctx: FloorContext, withFire: boolean, withLights: boolean): 
   const { fp, spines } = ctx;
   // The real model: the largest run of each main service, with its size and bottom level.
   if (base.real) {
-    for (const group of ["supply", "return", "exhaust", "chw", "cold", "hot", "drain"]) {
-      const list = (AIR_GROUPS.has(group) ? base.real.ducts : base.real.pipes).filter((r) => r.group === group);
+    const real = base.real;
+    const tagGroups = ["supply", "return", "exhaust", "chw", "cold", "hot", "drain", "o2", "vac", "trayNormal", "trayEssential", "lcTray"];
+    if (withFire) tagGroups.push("sprinkler", "hydrant");
+    for (const group of tagGroups) {
+      const duct = AIR_GROUPS.has(group);
+      const pool = duct ? real.ducts : real.trays.some((r) => r.group === group) ? real.trays : real.pipes;
+      const list = pool.filter((r) => r.group === group);
       if (!list.length) continue;
       const biggest = list.reduce((a, b) => (b.w * b.h * Math.min(b.length, 6) > a.w * a.h * Math.min(a.length, 6) ? b : a));
-      const duct = AIR_GROUPS.has(group);
+      const tray = pool === real.trays;
       tags.push({
         anchor: at(biggest.x, biggest.y, biggest.z),
         code: GROUP_CODE[group] ?? group,
         size: biggest.round ? `Ø${mm(biggest.w)}` : `${mm(biggest.w)}×${mm(biggest.h)}`,
-        level: `${duct ? "BOD" : "BOP"} ${lvl(ctx.elevation + biggest.y - biggest.h / 2)}`,
+        level: `${duct ? "BOD" : tray ? "BOT" : "BOP"} ${lvl(ctx.elevation + biggest.y - biggest.h / 2)}`,
         tool: "annotation",
       });
     }
@@ -452,6 +480,8 @@ function annotation(ctx: FloorContext, withFire: boolean, withLights: boolean): 
         tool: "annotation",
       });
     }
+    // The real trays, gas and fire lines are tagged above; their stand-ins only until they decode.
+    if (base.real) return;
     tags.push({
       anchor: at(sideX + 9, H.tray, spine - 3.2),
       code: "CT",

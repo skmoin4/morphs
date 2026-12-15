@@ -3,7 +3,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { AdaptiveDpr, PerformanceMonitor, useProgress, View } from "@react-three/drei";
-import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { Bloom, EffectComposer, N8AO, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { BlendFunction, Effect, EffectComposer as EffectComposerImpl, Pass, ToneMappingMode } from "postprocessing";
 import { useIsMobile } from "@/lib/hooks";
 import { useAppStore } from "@/lib/store";
@@ -78,6 +78,8 @@ function Effects({ visible, full }: { visible: boolean; full: boolean }) {
   const composer = useRef<EffectComposerImpl>(null);
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
+  const hospital = useAppStore((s) => s.scene === "hospital");
+  const interiorAO = useAppStore((s) => s.interiorAO);
 
   // The passes' own shaders (bloom levels, the final effect pass) would compile
   // on the first composer frame and stall it. The composer builds its passes a
@@ -107,11 +109,28 @@ function Effects({ visible, full }: { visible: boolean; full: boolean }) {
 
   const effects = full
     ? [
+        // Inside a hospital room: contact shadow in the corners and under the furniture, the depth a
+        // walkthrough needs. Mounted with the scene and only switched (no recompile of the effects).
+        ...(hospital
+          ? [
+              <N8AO
+                key="ao"
+                enabled={interiorAO}
+                aoRadius={1.5}
+                distanceFalloff={1}
+                intensity={3}
+                quality="medium"
+                halfRes
+                color="#1a1712"
+              />,
+            ]
+          : []),
         // Threshold 1: only HDR emissives (roof band, brightest windows) glow.
         <Bloom key="bloom" mipmapBlur intensity={0.85} radius={0.75} luminanceThreshold={1} luminanceSmoothing={0.3} />,
         <ToneMapping key="tone" mode={ToneMappingMode.ACES_FILMIC} />,
         <Vignette key="vignette" offset={0.3} darkness={0.6} />,
-        <Noise key="noise" premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.3} />,
+        // Grain shows most on bright surfaces: a lit room's white walls get much less of it.
+        <Noise key="noise" premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={interiorAO ? 0.1 : 0.3} />,
       ]
     : [<ToneMapping key="tone" mode={ToneMappingMode.ACES_FILMIC} />];
   return (
@@ -144,6 +163,9 @@ function passMaterials(composer: EffectComposerImpl): Material[] {
     for (const child of Object.values(value)) {
       if (child instanceof Material || child instanceof Pass || child instanceof Effect || Array.isArray(child)) {
         visit(child, depth + 1);
+      } else if (typeof child === "object" && child !== null && "material" in child && child.material instanceof Material) {
+        // A pass's own full-screen quads (the ambient occlusion pass keeps its shaders on those).
+        found.add(child.material);
       }
     }
   };

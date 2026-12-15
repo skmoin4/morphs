@@ -35,6 +35,8 @@ const PATHS: Record<DeptId, string> = {
   entrance: "M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12.5v.01",
   // Chef's hat.
   kitchen: "M7 17h10v4H7zM7 17a4 4 0 0 1-1.6-7.7A4.5 4.5 0 0 1 12 5a4.5 4.5 0 0 1 6.6 4.3A4 4 0 0 1 17 17",
+  // Briefcase.
+  admin: "M4 8h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM9 8V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V8M3 13h18",
   // Lightning bolt (plant, power).
   plant: "M13 3L5 14h6l-1 7 8-11h-6z",
   // P in a rounded square.

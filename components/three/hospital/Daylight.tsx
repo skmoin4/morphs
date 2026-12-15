@@ -7,6 +7,7 @@ import { daylight } from "@/lib/hospital";
 import { useHospitalStore } from "@/lib/hospitalStore";
 import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
 import { BakedEnvironment } from "../scene/Environment";
+import { POOL } from "./lightPools";
 import { scene3d } from "./sceneState";
 
 /** Shadow box around the building (m): podium plus the site around it. */
@@ -113,7 +114,6 @@ export function Daylight({ shadowMapSize }: { shadowMapSize: number }) {
 
     fog.color.copy(l.horizon);
     if (scene.background instanceof Color) scene.background.copy(l.zenith);
-    if (scene.environment) scene.environmentIntensity = l.envIntensity;
 
     // Key light: the sun while it is up, the moon at night (never from below the ground).
     dir.set(l.sun[0], Math.max(l.sun[1], 0.06), l.sun[2]).normalize().lerp(MOON_DIR, l.night).normalize();
@@ -123,11 +123,24 @@ export function Daylight({ shadowMapSize }: { shadowMapSize: number }) {
       key.color.copy(l.sunColor).lerp(MOON_COLOR, l.night);
       key.intensity = l.sunIntensity;
     }
+    // Work light: an opened floor's interior gets a soft, neutral fill (more of it standing in a
+    // room, under the floors above), so its rooms read at any hour.
+    const st = useHospitalStore.getState();
+    const workTarget = scene3d.interior >= 0 ? (st.space !== null ? 1 : 0.55 * scene3d.cutOn) : 0;
+    work.value = matches(REDUCED_MOTION_QUERY) ? workTarget : MathUtils.damp(work.value, workTarget, 3, dt);
+    const w = work.value;
     if (hemi.current) {
-      hemi.current.color.copy(l.hemiSky);
-      hemi.current.groundColor.copy(l.hemiGround);
-      hemi.current.intensity = l.hemiIntensity;
+      hemi.current.color.copy(l.hemiSky).lerp(WORK_SKY, w * 0.75);
+      hemi.current.groundColor.copy(l.hemiGround).lerp(WORK_GROUND, w * 0.75);
+      // Standing in a room (w near 1) adds the light a lit room's walls and floor bounce round it;
+      // at night less of it, where the floor's own fittings light the rooms instead (the pools).
+      const bounce = POOL.has ? MathUtils.lerp(1, ROOM_NIGHT_SHARE, l.night) : 1;
+      hemi.current.intensity =
+        MathUtils.lerp(l.hemiIntensity, Math.max(l.hemiIntensity, WORK_INTENSITY), w) + (ROOM_INTENSITY - WORK_INTENSITY) * w ** 4 * bounce;
     }
+    // The fittings' pools: there whenever a floor is open, strongest at night.
+    POOL.strength.value = POOL.has ? w * MathUtils.lerp(POOL_DAY, POOL_NIGHT, l.night) : 0;
+    if (scene.environment) scene.environmentIntensity = l.envIntensity * (1 + 0.35 * w);
 
     gl.shadowMap.autoUpdate = false;
     if (scene3d.moved || Math.abs(scene3d.time - lastShadowTime.current) > 0.01 || Number.isNaN(lastShadowTime.current)) {
@@ -164,3 +177,15 @@ export function Daylight({ shadowMapSize }: { shadowMapSize: number }) {
 }
 
 const MOON_COLOR = new Color("#bcd2ff");
+/** The work light's fill: warm white from above, a pale floor bounce. */
+const WORK_SKY = new Color("#fff4e8");
+const WORK_GROUND = new Color("#cfc8bd");
+const WORK_INTENSITY = 1.7;
+const ROOM_INTENSITY = 3.4;
+/** Share of a room's bounce light left at night, when its fittings' pools take over. */
+const ROOM_NIGHT_SHARE = 0.5;
+/** Irradiance of a full pool under a fitting by day and by night. */
+const POOL_DAY = 0.75;
+const POOL_NIGHT = 3.2;
+/** Eased work light, 0..1. */
+const work = { value: 0 };

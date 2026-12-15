@@ -4,9 +4,8 @@
  *
  * Massing comes from the project's structural model (Revit IFC export, see
  * tools/ifc/hospital.mjs → lib/hospitalModel.ts): real level elevations,
- * floor plates and cores. Level names and the department of each level come
- * from the coordination model (S24094, AHU "SERVING ..." names). The facade
- * is still drawn by us: the structural model has none.
+ * floor plates and cores. The department of each level is read from the room
+ * names of the architectural models (tools/ifc/arch.mjs → lib/hospitalArch.ts).
  *
  * Copy (titles, descriptions) lives in lib/content.ts (`hospital`).
  */
@@ -202,6 +201,7 @@ export type DeptId =
   | "entrance"
   | "kitchen"
   | "plant"
+  | "admin"
   | "parking";
 
 export interface Department {
@@ -221,26 +221,30 @@ export const GROUP_ACCENT: Record<DeptGroup, string> = {
 
 export const GROUP_ORDER: readonly DeptGroup[] = ["critical", "surgery", "diagnostics", "inpatient", "services"];
 
-// TODO(client): confirm the department of each level (read from AHU names in the coordination model).
+/**
+ * Departments by level, read from the room names of the architectural models (AR-0002 podium,
+ * AR-0003 tower): ICU beds on FL10, CCU and cath labs on FL11, delivery suites and NICU on FL14,
+ * the maternity ward on FL15, wards on FL16 and FL18 to FL21, VIP suites on FL22, plant on FL17
+ * and FL23.
+ */
 export const DEPARTMENTS: readonly Department[] = [
   { id: "emergency", group: "critical", levels: ["P1"] },
   { id: "icu", group: "critical", levels: ["FL10"] },
   { id: "ccu", group: "critical", levels: ["FL11"] },
-  { id: "nicu", group: "critical", levels: ["FL14"] },
+  { id: "nicu", group: "critical", levels: ["FL14", "FL15"] },
   { id: "theatres", group: "surgery", levels: ["P6"] },
   { id: "endoscopy", group: "surgery", levels: ["P3"] },
   { id: "cssd", group: "surgery", levels: ["P7"] },
   { id: "imaging", group: "diagnostics", levels: ["P5"] },
   { id: "labs", group: "diagnostics", levels: ["P8", "P5"] },
-  { id: "outpatient", group: "diagnostics", levels: ["P2", "P3"] },
-  // TODO(client): the coordination model names inpatient floors FL19-FL25 and the royal suites FL26, but the
-  // structural model's tower stops at F23 (F24 is the roof). Until the levels are matched: FL19-FL22 and FL23.
-  { id: "inpatient", group: "inpatient", levels: ["FL19", "FL20", "FL21", "FL22"] },
-  { id: "suites", group: "inpatient", levels: ["FL23"] },
+  { id: "outpatient", group: "diagnostics", levels: ["P2", "P3", "P4"] },
+  { id: "inpatient", group: "inpatient", levels: ["FL18", "FL19", "FL20", "FL21", "FL16"] },
+  { id: "suites", group: "inpatient", levels: ["FL22"] },
   { id: "therapy", group: "inpatient", levels: ["FL9"] },
   { id: "entrance", group: "services", levels: ["P0"] },
   { id: "kitchen", group: "services", levels: ["B1"] },
-  { id: "plant", group: "services", levels: ["B1"] },
+  { id: "admin", group: "services", levels: ["FL12"] },
+  { id: "plant", group: "services", levels: ["B1", "FL17", "FL23"] },
   { id: "parking", group: "services", levels: ["B2", "B3", "B4", "B5", "B6"] },
 ];
 
@@ -282,6 +286,7 @@ const PIN_X: Record<DeptId, number> = {
   nicu: 10,
   inpatient: -8,
   suites: 8,
+  admin: -20,
 };
 
 /**
@@ -327,6 +332,8 @@ export interface HospitalPreset {
   maxDistance: number;
   /** Inside a storey: no portrait push-back, and the view may look up (camera below its target). */
   inside?: boolean;
+  /** Vertical field of view for this view, degrees (the page's own when unset). */
+  fov?: { landscape: number; portrait: number };
 }
 
 export const OVERVIEW: HospitalPreset = {

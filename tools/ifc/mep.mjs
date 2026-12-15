@@ -4,9 +4,11 @@
  *
  *   node tools/ifc/mep.mjs [--dir healthbim] [--fresh]
  *
- * Reads the HVAC (MH), plumbing (MP), kitchen equipment (MI-0001) and logistics (MI-0002, pneumatic
- * tubes, waste, stores) models. They share the structural model's coordinates, so they go into the
- * same site frame (tools/ifc/frame.json, written by tools/ifc/hospital.mjs).
+ * Reads the HVAC (MH), plumbing (MP), kitchen equipment (MI-0001), logistics (MI-0002, pneumatic
+ * tubes, waste, stores), fire protection (MF), medical gas (MG), electrical (EL) and low current
+ * (LC: fire alarm, data, security, AV) models, from anywhere under --dir. They share the structural
+ * model's coordinates, so they go into the same site frame (tools/ifc/frame.json, written by
+ * tools/ifc/hospital.mjs).
  *
  * Writes:
  *   public/models/hospital/mep/runs.bin     every straight duct and pipe of the building as one
@@ -38,7 +40,7 @@ const OUT_DIR = path.join(ROOT, "public/models/hospital/mep");
 const OUT_TS = path.join(ROOT, "lib/hospitalMep.ts");
 const CACHE = path.join(ROOT, "tools/ifc/out");
 /** Bump when the parse stage changes (invalidates the caches). */
-const PARSE_VERSION = 6;
+const PARSE_VERSION = 7;
 
 const args = process.argv.slice(2);
 const fresh = args.includes("--fresh");
@@ -51,6 +53,10 @@ const SOURCES = [
   { key: "MP", match: /-MP-0001.*\.ifc$/i, discipline: "plumbing" },
   { key: "MI1", match: /-MI-0001.*\.ifc$/i, discipline: "kitchen" },
   { key: "MI2", match: /-MI-0002.*\.ifc$/i, discipline: "logistics" },
+  { key: "MF", match: /-MF-0001.*\.ifc$/i, discipline: "fire" },
+  { key: "MG", match: /-MG-0001.*\.ifc$/i, discipline: "medgas" },
+  { key: "EL", match: /-EL-0001.*\.ifc$/i, discipline: "electrical" },
+  { key: "LC", match: /-LC-0001.*\.ifc$/i, discipline: "lowcurrent" },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -77,6 +83,26 @@ const GROUPS = [
   ["pts", "Pneumatic tubes", "logistics", "#F472B6"],
   ["logistics", "Waste and stores", "logistics", "#A5B4C3"],
   ["kitchen", "Kitchen equipment", "kitchen", "#D5DEE4"],
+  ["sprinkler", "Sprinklers", "fire", "#FF4D4D"],
+  ["hydrant", "Fire mains and hose reels", "fire", "#FF8F70"],
+  ["fireEquip", "Fire equipment", "fire", "#FCA5A5"],
+  // Medical gas colours after NFPA 99 (oxygen green, vacuum white, medical air yellow, N2O blue).
+  ["o2", "Oxygen", "medgas", "#22C55E"],
+  ["vac", "Medical vacuum", "medgas", "#E5E7EB"],
+  ["air", "Medical air", "medgas", "#FACC15"],
+  ["surgicalAir", "Surgical air", "medgas", "#FB923C"],
+  ["n2o", "Nitrous oxide", "medgas", "#3B82F6"],
+  ["agss", "Gas scavenging", "medgas", "#C084FC"],
+  ["medEquip", "Gas plant and valve boxes", "medgas", "#CBD5E1"],
+  ["trayNormal", "Cable tray, normal", "electrical", "#FFB547"],
+  ["trayEssential", "Cable tray, essential", "electrical", "#FF7A45"],
+  ["trayLife", "Cable tray, life safety", "electrical", "#FF4D8D"],
+  ["power", "Outlets and panels", "electrical", "#FDE68A"],
+  ["lcTray", "ELV cable tray", "lowcurrent", "#94A3B8"],
+  ["fireAlarm", "Fire alarm", "lowcurrent", "#F87171"],
+  ["ict", "Data and Wi-Fi", "lowcurrent", "#38BDF8"],
+  ["security", "CCTV and access", "lowcurrent", "#A78BFA"],
+  ["av", "Speakers, AV, parking", "lowcurrent", "#A3E635"],
 ].map(([id, label, discipline, color]) => ({ id, label, discipline, color }));
 const GROUP_INDEX = new Map(GROUPS.map((g, i) => [g.id, i]));
 
@@ -131,8 +157,54 @@ const CODE_GROUP = {
   },
   logistics: { PTS: "pts", SAD: "supply" },
   kitchen: {},
+  fire: { SP: "sprinkler", F: "hydrant", FH: "hydrant", FM: "hydrant", WM: "hydrant" },
+  medgas: { O2: "o2", VAC: "vac", MV: "vac", MA: "air", SA: "surgicalAir", NO: "n2o", N2O: "n2o", AGSS: "agss", WAGD: "agss" },
+  electrical: {},
+  lowcurrent: {},
 };
-const DEFAULT_GROUP = { hvac: "hvacEquip", plumbing: "otherPipe", logistics: "logistics", kitchen: "kitchen" };
+const DEFAULT_GROUP = {
+  hvac: "hvacEquip",
+  plumbing: "otherPipe",
+  logistics: "logistics",
+  kitchen: "kitchen",
+  fire: "fireEquip",
+  medgas: "medEquip",
+  electrical: "power",
+  lowcurrent: "av",
+};
+
+/**
+ * Groups read from the family name where the system says nothing (cable tray tiers, low current
+ * devices, outlets by gas), or null to follow the system code.
+ */
+function groupByName(discipline, type, name) {
+  const n = name ?? "";
+  if (discipline === "electrical") {
+    if (/LifeSafety/i.test(n)) return "trayLife";
+    if (/Essential/i.test(n)) return "trayEssential";
+    if (type === "segment" || type === "fitting") return "trayNormal";
+    return "power";
+  }
+  if (discipline === "lowcurrent") {
+    if (type === "segment" || type === "fitting") return "lcTray";
+    if (/FIRE ?ALARM|FIREALARM|FAS_|Smoke|Detector|Call_Point|Strobe/i.test(n)) return "fireAlarm";
+    if (/^SCS_|ICT|WAP|Antenna/i.test(n)) return "ict";
+    if (/CCTV|^ACS_/i.test(n)) return "security";
+    return "av";
+  }
+  if (discipline === "medgas") {
+    if (/OXYGEN OUTLET/i.test(n)) return "o2";
+    if (/VACUUM INLET/i.test(n)) return "vac";
+    if (/MEDICAL AIR OUTLET/i.test(n)) return "air";
+    if (/N2?0 OUTLET|N2O OUTLET/i.test(n)) return "n2o";
+    if (/WAGD/i.test(n)) return "agss";
+  }
+  if (discipline === "fire" && type === "terminal" && /SK_SP|Sprinkler|Pendant|Upright|SideWall/i.test(n)) return "sprinkler";
+  return null;
+}
+
+/** Families that are not services: Revit clearance zones, lightning conductors in the slab. */
+const SKIP = /Clearance|LTNG&EARTH/i;
 
 const codeOf = (system) => system?.replace(/[\s\d()]+$/g, "").trim() ?? null;
 
@@ -140,8 +212,8 @@ const codeOf = (system) => system?.replace(/[\s\d()]+$/g, "").trim() ?? null;
 /* Kinds and labels                                                   */
 /* ------------------------------------------------------------------ */
 
-/** 0 duct, 1 pipe, 2 fitting, 3 terminal, 4 valve / accessory, 5 equipment */
-const KIND = { duct: 0, pipe: 1, fitting: 2, terminal: 3, valve: 4, equipment: 5 };
+/** 0 duct, 1 pipe, 2 fitting, 3 terminal, 4 valve / accessory, 5 equipment, 6 cable tray */
+const KIND = { duct: 0, pipe: 1, fitting: 2, terminal: 3, valve: 4, equipment: 5, tray: 6 };
 
 const TYPES = {
   IFCFLOWSEGMENT: "segment",
@@ -150,6 +222,7 @@ const TYPES = {
   IFCFLOWCONTROLLER: "valve",
   IFCBUILDINGELEMENTPROXY: "equipment",
   IFCWALLSTANDARDCASE: "equipment",
+  IFCDISTRIBUTIONCONTROLELEMENT: "terminal",
 };
 
 /** [pattern on the family:type name, generic label]; first match wins. */
@@ -232,6 +305,85 @@ const LABELS = [
   [/_IB_|Ice/i, "Ice bin"],
   [/_WT_|_MT_|_TS_|Table/i, "Work table"],
 ];
+/** Labels of the fire, medical gas, electrical and low current families, checked before LABELS. */
+const DISCIPLINE_LABELS = {
+  fire: [
+    [/SK_SP_.*Upright/i, "Upright sprinkler"],
+    [/SK_SP_.*SideWall/i, "Sidewall sprinkler"],
+    [/SK_SP_.*Dry/i, "Dry pendent sprinkler"],
+    [/SK_SP_|Sprinkler/i, "Pendent sprinkler"],
+    [/FHC/i, "Fire hose cabinet"],
+    [/PortableWall|Extinguisher|_FE\d/i, "Fire extinguisher"],
+    [/Sectional_Tank/i, "Sectional water tank"],
+    [/NOVEC/i, "Clean agent cylinder"],
+    [/Clean-Agent-ReleasePanel/i, "Clean agent release panel"],
+    [/ZoneControl/i, "Zone control valve"],
+    [/OS&Y/i, "OS&Y gate valve"],
+    [/Butterfly/i, "Butterfly valve"],
+    [/Pressure Regulating/i, "Pressure regulating valve"],
+    [/Anti_Vortex/i, "Anti-vortex plate"],
+    [/ConcretePad/i, "Plinth"],
+    [/Black Steel/i, "Black steel pipe"],
+  ],
+  medgas: [
+    [/OXYGEN OUTLET/i, "Oxygen outlet"],
+    [/VACUUM INLET/i, "Vacuum inlet"],
+    [/MEDICAL AIR OUTLET/i, "Medical air outlet"],
+    [/N2?0 OUTLET|N2O OUTLET/i, "Nitrous oxide outlet"],
+    [/WAGD/i, "Gas scavenging inlet"],
+    [/AVSU/i, "Zone valve box"],
+    [/Cylinder_Rack|Cylinder Rack/i, "Cylinder rack"],
+    [/Cylinder/i, "Gas cylinder"],
+    [/Manifold/i, "Changeover manifold"],
+    [/Medical Compressor/i, "Medical air compressor"],
+    [/Vaporizer/i, "Oxygen vaporiser"],
+    [/Oxygen Tank/i, "Liquid oxygen tank"],
+    [/Vacuum_System/i, "Vacuum plant"],
+    [/AGSS/i, "Scavenging pump set"],
+    [/Dryer/i, "Air dryer"],
+    [/Air Reciever|Receiver/i, "Air receiver"],
+    [/alarm panel/i, "Gas alarm panel"],
+    [/CONTROL PANEL/i, "Oxygen control panel"],
+    [/Copper/i, "Copper pipe"],
+  ],
+  electrical: [
+    [/Cable Tray/i, "Cable tray"],
+    [/Tray_.*Bend/i, "Tray bend"],
+    [/Tray_.*Tee/i, "Tray tee"],
+    [/Tray_.*Cross/i, "Tray cross"],
+    [/Tray_.*Reduc|Tray_.*Transition/i, "Tray reducer"],
+    [/FloorBox/i, "Floor box"],
+    [/Disconnect/i, "Isolator"],
+    [/Panel/i, "Distribution panel"],
+    [/SO_|Socket|Outlet/i, "Socket outlet"],
+  ],
+  lowcurrent: [
+    [/Multicriteria/i, "Multi-sensor detector"],
+    [/DUCT DETECTOR/i, "Duct smoke detector"],
+    [/Smoke_Detector/i, "Smoke detector"],
+    [/Speaker_with_Strobe/i, "Speaker strobe"],
+    [/Strobe_Only/i, "Strobe"],
+    [/Manual_Call_Point/i, "Manual call point"],
+    [/FAS_SPEAKER|SPEAKER_ONLY/i, "Evacuation speaker"],
+    [/Modules/i, "Fire alarm module"],
+    [/WAP/i, "Wi-Fi access point"],
+    [/SCS_DO/i, "Data outlet"],
+    [/Radio_Antenna/i, "Radio antenna"],
+    [/CCTV/i, "CCTV camera"],
+    [/Card_Reader/i, "Card reader"],
+    [/Electric_Lock/i, "Electric lock"],
+    [/ACS_/i, "Door contact"],
+    [/PAS_Speaker/i, "PA speaker"],
+    [/Clock/i, "Wall clock"],
+    [/PAGING/i, "Paging station"],
+    [/DISPLAY/i, "Video wall"],
+    [/Parking-Sensor_Indicator/i, "Bay indicator"],
+    [/Car-Parking-Sensor/i, "Bay sensor"],
+    [/Ladder/i, "Ladder tray"],
+    [/Channel|Covered|Cable Tray|CTF_/i, "ELV cable tray"],
+  ],
+};
+
 const FALLBACK = {
   segment: "Pipe",
   fitting: "Fitting",
@@ -243,12 +395,17 @@ const FALLBACK = {
 /** Label and detail of an element from its family:type name (nothing else from it leaves). */
 function labelOf(name, type, discipline) {
   const n = name ?? "";
-  let label = LABELS.find(([re]) => re.test(n))?.[1];
+  let label = (DISCIPLINE_LABELS[discipline] ?? []).find(([re]) => re.test(n))?.[1];
+  label ??= LABELS.find(([re]) => re.test(n))?.[1];
   if (!label) label = discipline === "kitchen" ? "Kitchen equipment" : FALLBACK[type];
   const details = [];
   // Type marks: FCU-02, VAV-1, SLD-2, SCD-1, RLD-2, ER-1, RR-8 ...
-  const mark = n.match(/\b(FCU|VAV|SLD|SCD|RLD|ELD|ECD|RCD|SR|ER|RR|PSCD|SFD|RD|FD)-\d+\b/);
+  const mark = n.match(/\b(FCU|VAV|SLD|SCD|RLD|ELD|ECD|RCD|SR|ER|RR|PSCD|SFD|RD|FD|FHC)-\d+\b/);
   if (mark) details.push(mark[0]);
+  if (discipline === "electrical") {
+    const tier = n.match(/LV-(Normal|Essential|LifeSafety)/i)?.[1];
+    if (tier) details.push(tier === "LifeSafety" ? "Life safety" : tier);
+  }
   const flow = n.match(/(\d+(?:\.\d+)?)\s*L\/s/i);
   if (flow) details.push(`${flow[1]} L/s`);
   const kw = n.match(/(\d+(?:\.\d+)?)\s*kW/i);
@@ -424,6 +581,59 @@ function cylinderOf(pos, idx) {
     axis[0] * ref[1] - axis[1] * ref[0],
   ]);
   return { shape: 1, c: centre, run: scale3(axis, length), w: scale3(perp, rMean * 2), h: 0 };
+}
+
+/**
+ * A cable tray (a channel or ladder, not a plain box) as a box primitive: its principal axis is the
+ * run, the width lies across it horizontally (a riser's: its wider side), the height is what is left.
+ */
+function orientedBoxOf(pos) {
+  const n = pos.length / 3;
+  const c = [0, 0, 0];
+  for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) c[k] += pos[v * 3 + k] / n;
+  const cov = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let v = 0; v < n; v++) {
+    const d = [pos[v * 3] - c[0], pos[v * 3 + 1] - c[1], pos[v * 3 + 2] - c[2]];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) cov[i * 3 + j] += d[i] * d[j];
+  }
+  // Principal axis by power iteration.
+  let a = [1, 0.3, 0.7];
+  for (let it = 0; it < 40; it++) {
+    a = norm3([0, 1, 2].map((i) => cov[i * 3] * a[0] + cov[i * 3 + 1] * a[1] + cov[i * 3 + 2] * a[2]));
+  }
+  const vertical = Math.abs(a[1]) > 0.7;
+  let w = vertical ? [1, 0, 0] : norm3([-a[2], 0, a[0]]);
+  if (vertical) {
+    // A riser: the wider of the two horizontal directions.
+    const spread = (dir) => {
+      let lo = Infinity,
+        hi = -Infinity;
+      for (let v = 0; v < n; v++) {
+        const t = (pos[v * 3] - c[0]) * dir[0] + (pos[v * 3 + 1] - c[1]) * dir[1] + (pos[v * 3 + 2] - c[2]) * dir[2];
+        lo = Math.min(lo, t);
+        hi = Math.max(hi, t);
+      }
+      return hi - lo;
+    };
+    w = spread([1, 0, 0]) >= spread([0, 0, 1]) ? [1, 0, 0] : [0, 0, 1];
+  }
+  const h = norm3([a[1] * w[2] - a[2] * w[1], a[2] * w[0] - a[0] * w[2], a[0] * w[1] - a[1] * w[0]]);
+  const ext = [a, w, h].map((dir) => {
+    let lo = Infinity,
+      hi = -Infinity;
+    for (let v = 0; v < n; v++) {
+      const t = (pos[v * 3] - c[0]) * dir[0] + (pos[v * 3 + 1] - c[1]) * dir[1] + (pos[v * 3 + 2] - c[2]) * dir[2];
+      lo = Math.min(lo, t);
+      hi = Math.max(hi, t);
+    }
+    return [lo, hi];
+  });
+  const mid = ext.map(([lo, hi]) => (lo + hi) / 2);
+  const centre = [0, 1, 2].map((k) => c[k] + a[k] * mid[0] + w[k] * mid[1] + h[k] * mid[2]);
+  const [L, W, H] = ext.map(([lo, hi]) => hi - lo);
+  // Not a straight channel (a bend, a junction box, a whole assembly): kept as a mesh.
+  if (L < 0.05 || W > 2.5 || H > 2.5) return null;
+  return { shape: 0, c: centre, run: scale3(a, L), w: scale3(w, W), h: H };
 }
 
 /** Elements smaller than this (diagonal, m) are detail: small fittings and valves, loaded close up. */
@@ -623,9 +833,14 @@ async function parse(src) {
     if (welded.idx.length < 3) return;
     const line = api.GetLine(model, id);
     const name = line.Name?.value ?? "";
+    if (SKIP.test(name)) return;
     const bbox = bboxOf(welded.pos);
     const el = { id, type, name, system: systemOf.get(id) ?? null, bbox, prim: null, mesh: null };
-    if (type === "segment") el.prim = primitiveOf(welded);
+    if (type === "segment") {
+      el.prim = primitiveOf(welded);
+      // Cable trays are channels and ladders: drawn as boxes like the ducts.
+      if (!el.prim && (src.discipline === "electrical" || src.discipline === "lowcurrent")) el.prim = orientedBoxOf(welded.pos);
+    }
     if (el.prim) prims++;
     else {
       el.mesh = simplify(welded, type) ?? null;
@@ -651,15 +866,28 @@ async function parse(src) {
 await MeshoptSimplifier.ready;
 await MeshoptEncoder.ready;
 
-const files = existsSync(SRC_DIR) ? readdirSync(SRC_DIR) : [];
+/** Every .ifc under the source folder (the client's export puts each discipline in its own folder). */
+function findFiles(dir) {
+  const out = [];
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.ifc$/i.test(e.name)) out.push(p);
+    }
+  };
+  if (existsSync(dir)) walk(dir);
+  return out;
+}
+const files = findFiles(SRC_DIR);
 const parsed = [];
 for (const s of SOURCES) {
-  const f = files.find((n) => s.match.test(n));
+  const f = files.find((p) => s.match.test(path.basename(p)));
   if (!f) {
-    console.warn(`${s.key}: no model in ${path.relative(ROOT, SRC_DIR)}, skipped`);
+    console.warn(`${s.key}: no model under ${path.relative(ROOT, SRC_DIR)}, skipped`);
     continue;
   }
-  parsed.push({ src: s, data: await parse({ ...s, file: path.join(SRC_DIR, f) }) });
+  parsed.push({ src: s, data: await parse({ ...s, file: f }) });
 }
 
 /** Global system instances ("SAD 575" of the HVAC model), for highlighting a whole system. */
@@ -681,9 +909,11 @@ for (const { src, data } of parsed) {
   const local = new Map();
   for (const el of data.elements) {
     const code = codeOf(el.system);
-    const groupId = (code && CODE_GROUP[src.discipline][code]) || DEFAULT_GROUP[src.discipline];
+    const groupId =
+      groupByName(src.discipline, el.type, el.name) ?? ((code && CODE_GROUP[src.discipline][code]) || DEFAULT_GROUP[src.discipline]);
     const isDuct = /Duct/i.test(el.name);
-    const kind = el.type === "segment" ? (isDuct ? KIND.duct : KIND.pipe) : KIND[el.type];
+    const isTray = src.discipline === "electrical" || src.discipline === "lowcurrent";
+    const kind = el.type === "segment" ? (isTray ? KIND.tray : isDuct ? KIND.duct : KIND.pipe) : KIND[el.type];
     const cy = (el.bbox[2] + el.bbox[3]) / 2;
     const { label, detail } = labelOf(el.name, el.type, src.discipline);
     const rec = {
@@ -744,6 +974,35 @@ console.log(`assembled ${all.length} elements, ${instances.length} systems`);
     }
   }
   console.log(`split ${split} runs through several levels → ${all.length} elements`);
+}
+
+/*
+ * Very long straight runs (a 70 m tray down a corridor) are cut into equal pieces of at most
+ * MAX_RUN, so every run fits runs.bin's 16-bit encoding (2 mm steps).
+ */
+{
+  const MAX_RUN = 60;
+  let split = 0;
+  const wide = all.filter((el) => el.prim && el.prim.shape === 0 && (len3(el.prim.w) > 2.5 || el.prim.h > 2.5)).length;
+  if (wide) console.log(`warning: ${wide} box runs wider than 2.5 m`);
+  for (const el of [...all]) {
+    const p = el.prim;
+    if (!p) continue;
+    const L = len3(p.run);
+    if (L <= MAX_RUN) continue;
+    split++;
+    const n = Math.ceil(L / MAX_RUN);
+    for (let k = 0; k < n; k++) {
+      const mid = -0.5 + (k + 0.5) / n;
+      const prim = { ...p, c: p.c.map((v, i) => v + p.run[i] * mid), run: scale3(p.run, 1 / n) };
+      const piece = k === 0 ? el : { ...el };
+      piece.prim = prim;
+      piece.length = len3(prim.run);
+      piece.level = levelOf(prim.c[1]);
+      if (k > 0) all.push(piece);
+    }
+  }
+  console.log(`split ${split} runs longer than ${MAX_RUN} m → ${all.length} elements`);
 }
 
 /* Reveal order: distance along the network from where the level's services come in (risers). */
@@ -992,10 +1251,11 @@ for (const el of all) {
   if (el.prim) q.length += el.length;
   else if (el.kind === KIND.terminal || el.kind === KIND.valve || el.kind === KIND.equipment) q.items += 1;
 }
-const totals = { duct: 0, pipe: 0, terminal: 0, valve: 0, equipment: 0, fitting: 0, elements: all.length };
+const totals = { duct: 0, pipe: 0, tray: 0, terminal: 0, valve: 0, equipment: 0, fitting: 0, elements: all.length };
 for (const el of all) {
   if (el.kind === KIND.duct) totals.duct += el.length;
   else if (el.kind === KIND.pipe) totals.pipe += el.length;
+  else if (el.kind === KIND.tray) totals.tray += el.length;
   else if (el.kind === KIND.terminal) totals.terminal++;
   else if (el.kind === KIND.valve) totals.valve++;
   else if (el.kind === KIND.equipment) totals.equipment++;
@@ -1003,17 +1263,19 @@ for (const el of all) {
 }
 totals.duct = Math.round(totals.duct);
 totals.pipe = Math.round(totals.pipe);
+totals.tray = Math.round(totals.tray);
 
 const ts = `/**
  * GENERATED by tools/ifc/mep.mjs from the MEP models (Revit IFC exports: HVAC, plumbing, kitchen,
- * pneumatic tubes and logistics). Do not edit: re-run the script instead. Same site frame as
+ * pneumatic tubes and logistics, fire protection, medical gas, electrical, low current). Do not
+ * edit: re-run the script instead. Same site frame as
  * lib/hospitalModel.ts (metres, Y up, ground floor finish at y = 0).
  */
 
 export interface MepGroup {
   id: string;
   label: string;
-  discipline: "hvac" | "plumbing" | "logistics" | "kitchen";
+  discipline: "hvac" | "plumbing" | "logistics" | "kitchen" | "fire" | "medgas" | "electrical" | "lowcurrent";
   color: string;
 }
 

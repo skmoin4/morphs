@@ -21,6 +21,7 @@ import { MepElementCard, MepPanel } from "./Mep";
 import { DepartmentsPanel, OverviewCard } from "./Panels";
 import { Pins } from "./Pins";
 import { RoomSheet } from "./RoomSheet";
+import { RoomCard, RoomPins } from "./Rooms";
 import { StructurePanel } from "./Structure";
 import { TimeControl } from "./TimeControl";
 import { TourButton, TourCaption, useTourDriver } from "./Tour";
@@ -80,6 +81,8 @@ export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
       if (e.key !== "Escape") return;
       if (s.mepPick !== null) s.setMepPick(null);
       else if (s.room !== null) s.pickRoom(null);
+      else if (s.walkTour) s.setWalkTour(false);
+      else if (s.space !== null) s.enterSpace(null);
       else if (s.inside !== null) s.setInside(null);
       else if (s.level && s.mode === "floors") s.openLevel(null);
       else if (s.dept) s.pickDept(null);
@@ -117,6 +120,7 @@ export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
       <div className="hospital-scrim pointer-events-none absolute inset-0" aria-hidden />
 
       <Pins />
+      <RoomPins />
       <JourneyLabels />
       <ToolTags />
       <ClinicalLabels />
@@ -164,12 +168,12 @@ export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
               {hospital.projectMeta}
             </p>
             <p
-              title={hospital.illustrative.detail}
-              className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-ink-950/75 px-2.5 py-1 font-mono text-[9px] tracking-[0.06em] whitespace-nowrap text-amber-400 uppercase backdrop-blur-sm sm:mt-2.5 sm:text-[10px] sm:tracking-[0.12em]"
+              title={hospital.source.detail}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-cyan-300/35 bg-ink-950/75 px-2.5 py-1 font-mono text-[9px] tracking-[0.06em] whitespace-nowrap text-cyan-300 uppercase backdrop-blur-sm sm:mt-2.5 sm:text-[10px] sm:tracking-[0.12em]"
             >
-              <span aria-hidden className="size-1.5 rounded-full bg-amber-400" />
-              {hospital.illustrative.label}
-              <span className="sr-only">: {hospital.illustrative.detail}</span>
+              <span aria-hidden className="size-1.5 rounded-full bg-cyan-300" />
+              {hospital.source.label}
+              <span className="sr-only">: {hospital.source.detail}</span>
             </p>
           </div>
         </div>
@@ -189,6 +193,7 @@ export function HospitalApp({ kiosk = false }: { kiosk?: boolean }) {
       <StructurePanel />
       <ClinicalPanel />
       <RoomSheet />
+      <RoomCard />
       <LevelRail />
       <InfoCard />
 

@@ -40,6 +40,13 @@ export const scene3d = {
   wrap: LEVELS.map(() => 0),
   /** Geometry moved this frame (the sun's shadow map needs a refresh). */
   moved: false,
+  /** The opened floor's plan cut, world y (1e6: no cut), and how far it has come in, 0..1. */
+  cutY: 1e6,
+  cutOn: 0,
+  /** Level (index as LEVELS) whose real interior is on screen, or -1. */
+  interior: -1,
+  /** That interior's rooms take the pointer (its storey's pick volume steps aside). */
+  roomsLive: false,
 };
 
 /** The illustrative skins, site extras and roof life are off (structure tab, IFC view). */

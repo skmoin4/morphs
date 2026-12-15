@@ -878,9 +878,10 @@ export const footer = {
 /* ------------------------------------------------------------------ */
 
 /**
- * Copy for the interactive hospital page. Levels, floor plates and the
- * structure come from the project's structural Revit model (IFC export);
- * departments from the coordination model. The facade is illustrative.
+ * Copy for the interactive hospital page. Levels, structure, facade, rooms,
+ * furniture and MEP come from the project's Revit models (IFC exports);
+ * departments from the architectural room names. Site extras (trees,
+ * vehicles, signage) are drawn for context.
  */
 export const hospital = {
   // TODO(client): confirm the project may be named publicly; until then it stays generic.
@@ -890,16 +891,16 @@ export const hospital = {
   eyebrow: "Healthcare BIM",
   projectName: "Hospital tower",
   projectMeta: "Podium P0 to FL9 · Tower FL10 to FL23 · 6 basements",
-  // TODO(client): drop once an architectural export (with the facade) replaces the drawn skin.
-  illustrative: {
-    label: "Facade illustrative",
+  /** Where the model comes from (the pill under the title). */
+  source: {
+    label: "From the project's Revit IFC",
     detail:
-      "Levels, floor plates, cores and structure come from the project's Revit model. The facade is drawn: the structural model has none.",
+      "Structure, facade, rooms, furniture and MEP come from the project's Revit IFC exports. Trees, vehicles and signage are drawn for context.",
   },
-  /** Opening build-up: the real frame rises before the drawn facade wraps it. */
+  /** Opening build-up: the real frame rises before the facade wraps it. */
   intro: {
     frame: "Structure from the project IFC",
-    wrap: "Facade wrapping the frame · illustrative",
+    wrap: "Facade from the architectural IFC",
   },
   backToSite: "Back to morph",
   loading: "Loading the hospital",
@@ -933,14 +934,14 @@ export const hospital = {
   },
   overview: {
     title: "Inside a hospital tower",
-    body: "Emergency, operating theatres, intensive care, imaging and wards, level by level, with every duct and pipe that keeps them running. Pick a department, open a floor and step inside, or switch on the MEP systems.",
+    body: "Emergency, operating theatres, intensive care, imaging and wards, level by level, with every duct, pipe and cable tray that keeps them running. Pick a department, open a floor and step into its rooms, or switch on the MEP systems.",
     /** Values are counted from lib/hospital.ts and the converted MEP models (lib/hospitalMep.ts). */
     stats: { levels: "levels", departments: "departments", mep: "MEP elements" },
     cta: "Explore departments",
-    /** Takes the drawn facade off so the real structural IFC stands alone. */
+    /** Takes the facade off so the structural IFC stands alone. */
     ifc: {
-      label: "IFC model",
-      on: "Showing the structural IFC: slabs, walls, columns, beams and stairs, as modelled in Revit.",
+      label: "Structure only",
+      on: "Showing the structural IFC alone: slabs, walls, columns, beams and stairs, as modelled in Revit.",
     },
   },
   departments: {
@@ -957,7 +958,7 @@ export const hospital = {
       emergency: "Emergency",
       icu: "Intensive care (ICU)",
       ccu: "Coronary care (CCU)",
-      nicu: "Birth suite & NICU",
+      nicu: "Maternity & NICU",
       theatres: "Operating theatres",
       endoscopy: "Endoscopy",
       cssd: "Sterile services (CSSD)",
@@ -965,11 +966,12 @@ export const hospital = {
       labs: "Laboratories",
       outpatient: "Outpatient clinics",
       inpatient: "Inpatient wards",
-      suites: "Royal suites",
+      suites: "VIP suites",
       therapy: "Therapy & staff dining",
       entrance: "Main entrance & auditorium",
       kitchen: "Kitchen & bakery",
-      plant: "Main MEP plant",
+      plant: "MEP plant",
+      admin: "Administration",
       parking: "Parking",
     },
   },
@@ -982,9 +984,9 @@ export const hospital = {
   },
   mep: {
     title: "MEP systems",
-    hint: "Every duct and pipe from the Revit models. Hover a piece to see what it is, click it to follow its system.",
-    hintTouch: "Every duct and pipe from the Revit models. Tap a piece to follow its system.",
-    /** The awaited systems, still shown as a preview on the detailed floors. */
+    hint: "Every duct, pipe and cable tray from the Revit models. Hover a piece to see what it is, click it to follow its system.",
+    hintTouch: "Every duct, pipe and cable tray from the Revit models. Tap a piece to follow its system.",
+    /** Schematic system names (tools and clinical layers). */
     systems: {
       hvac: "HVAC",
       plumbing: "Plumbing",
@@ -996,20 +998,31 @@ export const hospital = {
     disciplines: {
       hvac: "HVAC",
       plumbing: "Plumbing",
+      fire: "Fire protection",
+      medgas: "Medical gas",
+      electrical: "Electrical",
+      lowcurrent: "Low current",
       logistics: "Pneumatic tubes and stores",
       kitchen: "Kitchen equipment",
     },
     /** Counted from the converted models (lib/hospitalMep.ts). */
-    totals: { duct: "m of duct", pipe: "m of pipe", elements: "elements" },
+    totals: { duct: "m of duct", pipe: "m of pipe", tray: "m of cable tray", elements: "elements" },
     all: "All",
     none: "None",
-    source: "From the Revit IFC exports: HVAC, plumbing, kitchen and logistics.",
-    // TODO(client): fire protection, medical gas and electrical IFC exports (MF, MG, EL) to replace the preview.
-    awaited: { label: "Model awaited", systems: "Fire protection, medical gas, electrical" },
+    source:
+      "From the Revit IFC exports: HVAC, plumbing, fire protection, medical gas, electrical, low current, kitchen and logistics.",
     loading: "Loading the services",
     /** Element card (click a duct, pipe or piece of equipment). */
     element: {
-      kinds: { duct: "Duct", pipe: "Pipe", fitting: "Fitting", terminal: "Terminal", valve: "Valve", equipment: "Equipment" },
+      kinds: {
+        duct: "Duct",
+        pipe: "Pipe",
+        tray: "Cable tray",
+        fitting: "Fitting",
+        terminal: "Terminal",
+        valve: "Valve",
+        equipment: "Equipment",
+      },
       system: "System",
       level: "Level",
       length: "Length",
@@ -1071,10 +1084,10 @@ export const hospital = {
     quantities: { concrete: "Concrete", slab: "Slab", columns: "Columns" },
     noDepartment: "Plant, cores and circulation",
     detailed: {
-      badge: "Detailed model",
-      body: "Structure, ducts and pipes are the Revit models. Fire, medical gas and electrical are a preview until their models come in.",
+      badge: "MorphLab tools floor",
+      body: "Run the MorphLab tools here: they lay out on this floor's real structure and services.",
     },
-    standard: "Structure, ducts and pipes from the Revit models.",
+    standard: "Structure, rooms and services from the Revit models.",
     /** Real services on the opened floor, counted from the converted models. */
     services: "Services on this floor",
     inside: {
@@ -1250,11 +1263,65 @@ export const hospital = {
       "Isolated power",
     ],
   },
-  previewTag: "Preview",
   /** Tooltip that follows the pointer over the building. */
   tip: {
     open: "Click to open this floor",
-    opened: "Open",
+    /** Floor card: counted from the architectural model (lib/hospitalArch.ts). */
+    rooms: "rooms",
+    area: "m² of rooms",
+    up: "m up",
+    down: "m below ground",
+    room: "Click to step inside",
+  },
+  /** The opened floor's rooms, from the architectural model (tools/ifc/arch.mjs). */
+  rooms: {
+    view: { label: "Floor view", rooms: "Rooms", services: "Services" },
+    title: "Rooms on this floor",
+    hint: { mouse: "Hover a room to light it, click to step inside.", touch: "Tap a room to step inside." },
+    summary: (rooms: number, area: string) => `${rooms} rooms · ${area} m²`,
+    // TODO(client): FL19 to FL21 come without fit-out (ceilings, floor finishes, furniture) in the IFC; ask if it exists.
+    noFitout: "Walls, doors and rooms from the model. This floor's fit-out is not in the model yet.",
+    /**
+     * The medical equipment (beds, monitors, theatre lights, scanners) is drawn by the page by room
+     * type: the Revit model has next to none. Always labelled as such.
+     */
+    // TODO(client): ask for the medical equipment model (Revit families or IFC) to replace the illustrative set.
+    equipment: {
+      note: "Medical equipment illustrative · not in the Revit model",
+      floorNote: "Beds and medical equipment are illustrative, placed by room type. They are not in the Revit model.",
+      hidden: "Illustrative equipment hidden",
+      /** The show / hide button (pressed: shown). */
+      toggle: "Illustrative equipment",
+    },
+    /** Standing in a room. */
+    inRoom: {
+      live: "Live 3D view",
+      height: "Height",
+      area: "Area",
+      code: "Model code",
+      prev: "Previous room",
+      next: "Next room",
+      back: "Back to the floor",
+      plan: "Where you stand on the floor",
+      /** Lifts the room's ceiling off: the floor's services from the MEP IFC show above (pressed: lifted). */
+      xray: "Above the ceiling",
+      xrayOn: "Ceiling lifted · ducts, pipes, sprinklers and cable trays from the MEP IFC",
+    },
+    /** Walking the floor in first person, room to room. */
+    walk: {
+      start: "Walk through this floor",
+      play: "Walk through",
+      stop: "Stop",
+      touring: "Walkthrough",
+      hint: {
+        mouse: "Click the floor to walk · Drag to look · W A S D",
+        touch: "Tap the floor to walk · Drag to look",
+      },
+      /** Between the rooms the model names (most corridors, and ward bedrooms: only their en-suites are rooms in it). */
+      unnamed: "Between rooms",
+      unnamedNote: "Not a named room in the model",
+      next: (room: string) => `Next: ${room}`,
+    },
   },
   /** Patient journey: one patient's route through the departments (the route itself is illustrative). */
   journey: {
@@ -1294,8 +1361,7 @@ export const hospital = {
       ward: {
         short: "Ward",
         title: "Inpatient ward, FL19",
-        // TODO(client): ward floors to confirm against the architectural levels (see lib/hospital.ts).
-        body: "Then a room on the wards, which fill the upper tower from FL19.",
+        body: "Then a room on the wards, which fill the upper tower from FL18 to FL21.",
       },
       summary: {
         short: "Whole route",
@@ -1341,7 +1407,7 @@ export const hospital = {
       },
       mep: {
         title: "Behind the walls",
-        body: "Every duct and pipe of the HVAC and plumbing models, climbing the risers and running along every floor.",
+        body: "Every duct, pipe and cable tray of the MEP models, from HVAC and plumbing to fire, medical gas and electrical, climbing the risers and running along every floor.",
       },
       day: {
         title: "Day and night",

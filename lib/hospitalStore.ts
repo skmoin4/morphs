@@ -25,6 +25,9 @@ export type IntroStage = "frame" | "wrap" | "done";
 /** Bottom navigation tabs. */
 export type HospitalMode = "overview" | "departments" | "floors" | "mep" | "structure";
 
+/** An opened floor seen furnished (its rooms) or stripped to walls under its services. */
+export type FloorView = "rooms" | "services";
+
 /** An element of the converted MEP models: its level (LEVELS index, then the roof) and its index in that level's table. */
 export interface MepRef {
   level: number;
@@ -61,6 +64,18 @@ interface HospitalState {
   mepPick: MepRef | null;
   /** Opened floor seen from inside, under its services: the viewpoint index, or null. */
   inside: number | null;
+  /** Opened floor: furnished rooms, or walls and services. */
+  floorView: FloorView;
+  /** Room of the opened floor the visitor stands in (index into its rooms file), or null. */
+  space: number | null;
+  /** Room under the pointer, or whose hotspot is hovered or focused. */
+  spaceHover: number | null;
+  /** Walking the opened floor: the room the visitor is in now (null between rooms the model names). */
+  here: number | null;
+  /** The floor's walkthrough is playing (it walks from room to room by itself). */
+  walkTour: boolean;
+  /** The room the walkthrough is heading for, or null. */
+  walkNext: number | null;
   /** Time of day, hours. */
   time: number;
   /** The camera has reached the current destination (labels show on arrival). */
@@ -95,6 +110,10 @@ interface HospitalState {
   building: boolean;
   /** Overview: the facade is off and the real IFC frame stands alone. */
   ifc: boolean;
+  /** The illustrative medical equipment on opened floors (lib/hospitalEquipment.ts). */
+  equipment: boolean;
+  /** Standing in a room: its ceiling lifted off, the floor's services (MEP IFC) shown above. */
+  ceilingXray: boolean;
   /** Opening build-up: the IFC frame rising, the facade wrapping it, or done. */
   intro: IntroStage;
   /** Running as the exhibition kiosk (/kiosk/hospital): no exit, idle goes to the attract loop. */
@@ -115,6 +134,14 @@ interface HospitalState {
   setMepPick: (ref: MepRef | null) => void;
   /** Inside the opened floor at a viewpoint, or back to the plan view (null). */
   setInside: (station: number | null) => void;
+  setFloorView: (view: FloorView) => void;
+  /** Steps into a room of the opened floor (null: back to the plan). */
+  enterSpace: (space: number | null) => void;
+  setSpaceHover: (space: number | null) => void;
+  setHere: (here: number | null) => void;
+  setWalkNext: (next: number | null) => void;
+  /** Plays or stops the opened floor's walkthrough (playing from the plan steps into its first room). */
+  setWalkTour: (on: boolean, start?: number) => void;
   setTime: (time: number) => void;
   setArrived: (arrived: boolean) => void;
   touch: () => void;
@@ -145,6 +172,8 @@ interface HospitalState {
   setCut: (axis: keyof Cuts, value: number) => void;
   /** Overview: facade off (the IFC frame alone) or back on. */
   setIfc: (ifc: boolean) => void;
+  setEquipment: (on: boolean) => void;
+  setCeilingXray: (on: boolean) => void;
   setIntro: (stage: IntroStage) => void;
   /** Plays the construction sequence (from the start when it has finished). */
   playBuild: () => void;
@@ -168,6 +197,12 @@ const INITIAL = {
   mepHover: null as MepRef | null,
   mepPick: null as MepRef | null,
   inside: null as number | null,
+  floorView: "rooms" as FloorView,
+  space: null as number | null,
+  spaceHover: null as number | null,
+  here: null as number | null,
+  walkTour: false,
+  walkNext: null as number | null,
   time: TIME_START,
   arrived: false,
   touched: false,
@@ -183,6 +218,8 @@ const INITIAL = {
   cuts: { section: 0, plan: 0 } as Cuts,
   building: false,
   ifc: false,
+  equipment: true,
+  ceilingXray: false,
   attract: false,
 };
 
@@ -210,6 +247,11 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
       layer: mode === "floors" ? s.layer : null,
       room: mode === "floors" ? s.room : null,
       inside: null,
+      space: null,
+      spaceHover: null,
+      here: null,
+      walkTour: false,
+      floorView: mode === "floors" ? s.floorView : "rooms",
       mepPick: null,
       mepHover: null,
     })),
@@ -222,6 +264,10 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
       arrived: false,
       journey: null,
       inside: null,
+      space: null,
+      spaceHover: null,
+      here: null,
+      walkTour: false,
       mepPick: null,
       mepHover: null,
       // Another floor starts clean.
@@ -244,7 +290,45 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
   setMepHover: (mepHover) => set((s) => (sameRef(s.mepHover, mepHover) ? s : { mepHover })),
   setMepPick: (mepPick) => set((s) => (sameRef(s.mepPick, mepPick) ? s : { mepPick, touched: true })),
   setInside: (inside) =>
-    set((s) => (s.inside === inside ? s : { inside, arrived: false, touched: true, layer: inside !== null ? null : s.layer, room: null })),
+    set((s) =>
+      s.inside === inside
+        ? s
+        : { inside, space: null, walkTour: false, arrived: false, touched: true, layer: inside !== null ? null : s.layer, room: null },
+    ),
+  // Services: any room stood in is left (the services are seen from above or under them).
+  setFloorView: (floorView) =>
+    set((s) =>
+      s.floorView === floorView ? s : { floorView, space: null, spaceHover: null, walkTour: false, touched: true, arrived: false },
+    ),
+  enterSpace: (space) =>
+    set((s) =>
+      s.space === space
+        ? s
+        : {
+            space,
+            here: space,
+            inside: null,
+            mepPick: null,
+            arrived: false,
+            touched: true,
+            // A room picked by hand ends the walkthrough (it moves the visitor itself with setHere).
+            walkTour: false,
+            ...(space !== null ? { floorView: "rooms" as FloorView, layer: null, room: null, toolFocus: null } : {}),
+          },
+    ),
+  setSpaceHover: (spaceHover) => set((s) => (s.spaceHover === spaceHover ? s : { spaceHover })),
+  setHere: (here) => set((s) => (s.here === here ? s : { here })),
+  setWalkNext: (walkNext) => set((s) => (s.walkNext === walkNext ? s : { walkNext })),
+  setWalkTour: (on, start) =>
+    set((s) => {
+      if (!on) return s.walkTour ? { walkTour: false, walkNext: null } : s;
+      // From the plan: the walk starts by stepping into its first room.
+      const into =
+        s.space === null && start !== undefined
+          ? { space: start, here: start, inside: null, mepPick: null, arrived: false, floorView: "rooms" as FloorView, layer: null, room: null, toolFocus: null }
+          : {};
+      return { ...into, walkTour: true, touched: true, tour: null, tourPreset: null };
+    }),
   setTime: (time) => set({ time }),
   setArrived: (arrived) => set({ arrived }),
   touch: () => set((s) => (s.touched ? s : { touched: true })),
@@ -260,7 +344,7 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
     hospitalFrame.build = 1;
     set({ ...INITIAL, attract: true, tour: 0, touched: true });
   },
-  startTour: () => set({ tour: 0, touched: true, hoverLevel: null, hoverDept: null }),
+  startTour: () => set({ tour: 0, touched: true, hoverLevel: null, hoverDept: null, walkTour: false }),
   // Ends the kiosk attract loop too: the tour is what plays under it.
   stopTour: () =>
     set((s) => (s.tour === null && !s.tourPreset && !s.attract ? s : { tour: null, tourPreset: null, attract: false })),
@@ -287,6 +371,11 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
       tools: { ...s.tools, [id]: "running" },
       toolQueue: s.toolQueue.filter((t) => t !== id),
       toolFocus: id,
+      // A tool lays out services: the floor shows them.
+      floorView: "services",
+      space: null,
+      spaceHover: null,
+      walkTour: false,
       // The tool's work shows instead of a clinical layer.
       layer: null,
       room: null,
@@ -297,7 +386,19 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
   runAllTools: () => {
     const [first, ...rest] = TOOL_ORDER;
     for (const t of TOOL_ORDER) hospitalFrame.toolProgress[t] = 0;
-    set({ tools: { [first]: "running" }, toolQueue: rest, toolFocus: first, layer: null, room: null, arrived: false, touched: true });
+    set({
+      tools: { [first]: "running" },
+      toolQueue: rest,
+      toolFocus: first,
+      layer: null,
+      room: null,
+      floorView: "services",
+      space: null,
+      spaceHover: null,
+      walkTour: false,
+      arrived: false,
+      touched: true,
+    });
   },
   finishTool: (id) =>
     set((s) => {
@@ -313,11 +414,13 @@ export const useHospitalStore = create<HospitalState>()((set) => ({
     set((s) => {
       const next = s.layer === layer ? null : layer;
       // The sheet stays open from one layer to the next; it closes with the layers.
-      return { layer: next, room: next ? s.room : null, arrived: false, touched: true };
+      return { layer: next, room: next ? s.room : null, space: next ? null : s.space, arrived: false, touched: true };
     }),
   pickRoom: (room) => set((s) => (s.room === room ? s : { room, touched: true })),
   setCut: (axis, value) => set((s) => ({ cuts: { ...s.cuts, [axis]: value }, touched: true })),
   setIfc: (ifc) => set({ ifc, touched: true, hoverLevel: null }),
+  setEquipment: (equipment) => set({ equipment, touched: true }),
+  setCeilingXray: (ceilingXray) => set({ ceilingXray, touched: true }),
   setIntro: (intro) => set((s) => (s.intro === intro ? s : { intro })),
   playBuild: () => {
     if (hospitalFrame.build >= 1) hospitalFrame.build = 0;
@@ -368,5 +471,22 @@ export const hospitalDom = {
   tags: [] as (HTMLElement | null)[],
   /** Clinical layer labels on the opened floor. */
   clinical: [] as (HTMLElement | null)[],
+  /** Numbered hotspots on the opened floor's featured rooms. */
+  rooms: [] as (HTMLElement | null)[],
+  /**
+   * Walking the floor: the mini plan (in metres, centred on the visitor every frame), its view cone,
+   * and the path being walked (redrawn when its version changes).
+   */
+  dial: {
+    svg: null as SVGSVGElement | null,
+    cone: null as SVGGElement | null,
+    route: null as SVGPolylineElement | null,
+    routeVersion: -1,
+  },
   leaders: null as SVGSVGElement | null,
 };
+
+// A lifted ceiling belongs to the room view: leaving it, whichever way, puts the ceiling back.
+useHospitalStore.subscribe((s) => {
+  if (s.space === null && s.ceilingXray) useHospitalStore.setState({ ceilingXray: false });
+});

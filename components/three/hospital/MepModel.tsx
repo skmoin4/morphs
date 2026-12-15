@@ -21,6 +21,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { LEVELS, levelById, levelIndex, type LevelId } from "@/lib/hospital";
+import { hasInterior } from "@/lib/hospitalArchData";
 import { MEP_GROUPS, MEP_LEVELS } from "@/lib/hospitalMep";
 import { loadMepRuns, loadMepTable, type MepLevelTable, type MepRuns, type MepRunSet } from "@/lib/hospitalMepData";
 import { hospitalFrame, useHospitalStore, type MepRef } from "@/lib/hospitalStore";
@@ -66,7 +67,13 @@ const mep = {
 export function MepModel() {
   const ready = useHospitalStore((s) => s.sceneReady);
   const [runs, setRuns] = useState<MepRuns | null>(null);
-  const opened = useHospitalStore((s) => (s.mode === "floors" ? s.level : null));
+  // An opened floor's own meshes load once its services are on show (the rooms view keeps them off;
+  // a room's lifted ceiling shows them).
+  const opened = useHospitalStore((s) =>
+    s.mode === "floors" && s.level && (s.floorView === "services" || s.inside !== null || xrayRoom(s) || !hasInterior(s.level))
+      ? s.level
+      : null,
+  );
   const isMobile = useIsMobile();
 
   // Loads once the scene is up (1.3 MB), so the MEP tab and floors open without a wait.
@@ -179,31 +186,54 @@ function RunSet({ set, geometry }: { set: MepRunSet; geometry: BufferGeometry })
 /* An opened level's fittings, terminals, valves and equipment        */
 /* ------------------------------------------------------------------ */
 
+const detailUrl = (id: LevelId) => `/models/hospital/mep/${id}.detail.glb`;
+
+/** Standing in a room with its ceiling lifted: the floor's services overhead. */
+const xrayRoom = (s: { space: number | null; ceilingXray: boolean }) => s.space !== null && s.ceilingXray;
+
+// Stepping inside a floor (or lifting a room's ceiling) needs its small fittings: their download
+// starts with the step, outside render.
+useHospitalStore.subscribe((s, prev) => {
+  const now = s.inside !== null || xrayRoom(s);
+  const was = prev.inside !== null || xrayRoom(prev);
+  if (!now || was || !s.level) return;
+  if (MEP_LEVELS[levelIndex(s.level)]?.detail) useGLTF.preload(detailUrl(s.level));
+});
+
 function LevelMeshes({ id }: { id: LevelId }) {
   const li = levelIndex(id);
   const info = MEP_LEVELS[li];
   const [table, setTable] = useState<MepLevelTable | null>(null);
   const [near, setNear] = useState(false);
-  const inside = useHospitalStore((s) => s.inside !== null);
+  const inside = useHospitalStore((s) => s.inside !== null || xrayRoom(s));
   const level = levelById(id);
 
   useEffect(() => {
     let live = true;
     loadMepTable(id).then(
-      (t) => live && setTable(t),
+      (t) => {
+        if (!live) return;
+        // Downloads start here, outside render (a load begun in render updates the loader mid-render).
+        if (info?.triangles) useGLTF.preload(`/models/hospital/mep/${id}.glb`);
+        setTable(t);
+      },
       (e: unknown) => console.warn("MEP table", e),
     );
     return () => {
       live = false;
     };
-  }, [id]);
+  }, [id, info]);
+
 
   // Close up (inside, or zoomed in on the plate): the small fittings and valves load too.
   useFrame(({ camera }) => {
     if (near) return;
     const fp = level.fp;
     const d = Math.hypot(camera.position.x - fp.x, camera.position.y - level.elevation, camera.position.z - fp.z);
-    if (d < DETAIL_NEAR + Math.max(fp.width, fp.depth) * 0.25) setNear(true);
+    if (d < DETAIL_NEAR + Math.max(fp.width, fp.depth) * 0.25) {
+      if (info?.detail) useGLTF.preload(detailUrl(id));
+      setNear(true);
+    }
   });
 
   const material = useMemo(() => {
@@ -227,7 +257,7 @@ function LevelMeshes({ id }: { id: LevelId }) {
       {info.triangles > 0 && <LevelGlb url={`/models/hospital/mep/${id}.glb`} material={material} />}
       {info.detail > 0 && (near || inside) && (
         <Suspense fallback={null}>
-          <LevelGlb url={`/models/hospital/mep/${id}.detail.glb`} material={material} />
+          <LevelGlb url={detailUrl(id)} material={material} />
         </Suspense>
       )}
     </>
@@ -297,14 +327,18 @@ function MepDriver() {
     const instant = matches(REDUCED_MOTION_QUERY);
     const xray = s.mode === "mep";
     const oi = s.mode === "floors" && s.level ? levelIndex(s.level) : -1;
+    // An opened floor shows its services in the services view, from under them, or when it has no
+    // furnished interior; its rooms view keeps the plan clear. Switching to them builds them again.
+    const servicesOn = oi >= 0 && (s.floorView === "services" || s.inside !== null || xrayRoom(s) || !hasInterior(s.level!));
+    const building = servicesOn ? oi : -1;
 
     mep.rise = xray ? (instant ? 1 : Math.min(1, mep.rise + dt / RISE_SECONDS)) : Math.max(0, mep.rise - dt * 1.6);
-    if (oi !== mep.opened) {
-      mep.opened = oi;
+    if (building !== mep.opened) {
+      mep.opened = building;
       mep.since = 0;
     }
     mep.since += dt;
-    const build = oi < 0 ? 0 : instant ? 1 : MathUtils.clamp((mep.since - BUILD_DELAY) / BUILD_SECONDS, 0, 1);
+    const build = building < 0 ? 0 : instant ? 1 : MathUtils.clamp((mep.since - BUILD_DELAY) / BUILD_SECONDS, 0, 1);
 
     const u = mepUniforms;
     const reveal = u.uLevelReveal.value;
@@ -314,7 +348,7 @@ function MepDriver() {
     for (let l = 0; l < MEP_NL; l++) {
       let r = -1;
       if (oi >= 0) {
-        if (l === oi && build > 0) r = ease(build) * 1.02;
+        if (l === building && build > 0) r = ease(build) * 1.02;
       } else if (mep.rise > 0) {
         const k = MathUtils.clamp((front - l) / RISE_SPREAD, 0, 1);
         if (k > 0) r = ease(k) * 1.02;
@@ -343,7 +377,7 @@ function MepDriver() {
     u.uTime.value = instant ? 0 : clock.elapsedTime;
     u.uFlow.value = MathUtils.damp(u.uFlow.value, xray && !instant ? 1 : 0, 3, dt);
     const night = scene3d.light.night;
-    const insideNow = s.inside !== null && oi >= 0;
+    const insideNow = (s.inside !== null || xrayRoom(s)) && oi >= 0;
     u.uGlow.value = MathUtils.damp(u.uGlow.value, 0.16 + 0.3 * night + (xray ? 0.18 : 0) + (insideNow ? 0.12 : 0), 4, dt);
   });
 

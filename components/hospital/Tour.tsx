@@ -39,6 +39,8 @@ export function useTourDriver() {
     events.forEach((e) => window.addEventListener(e, seen, { passive: true }));
     const id = window.setInterval(() => {
       const s = useHospitalStore.getState();
+      // A floor's walkthrough playing is the page in use, not idle.
+      if (s.walkTour) last = performance.now();
       if (s.tour !== null || !s.sceneReady || performance.now() - last <= IDLE_MS) return;
       // The kiosk goes back to the whole building first (CLAUDE.md §5 idle reset).
       if (s.kiosk) s.startAttract();

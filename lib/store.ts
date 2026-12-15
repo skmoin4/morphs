@@ -23,6 +23,8 @@ const initialScene = (): StageScene =>
 interface AppState {
   quality: Quality;
   scene: StageScene;
+  /** The hospital visitor is inside a room: contact shadows (ambient occlusion) on, where the composer runs. */
+  interiorAO: boolean;
   /** Pointer is over a clickable 3D object (grows the custom cursor). */
   hover3d: boolean;
   /** The full-screen stage scene is on screen (hero, story, explore, kiosk). */
@@ -71,6 +73,7 @@ interface AppState {
 
   setQuality: (quality: Quality) => void;
   setScene: (scene: StageScene) => void;
+  setInteriorAO: (on: boolean) => void;
   setHover3d: (hover: boolean) => void;
   changeStageUsers: (delta: 1 | -1) => void;
   openVideo: (id: PluginId) => void;
@@ -110,6 +113,7 @@ export const NOTHING_BUILT: Record<PluginId, boolean> = {
 export const useAppStore = create<AppState>()((set) => ({
   quality: "high",
   scene: initialScene(),
+  interiorAO: false,
   hover3d: false,
   stageVisible: false,
   stageUsers: 0,
@@ -137,6 +141,7 @@ export const useAppStore = create<AppState>()((set) => ({
 
   setQuality: (quality) => set({ quality }),
   setScene: (scene) => set({ scene }),
+  setInteriorAO: (interiorAO) => set({ interiorAO }),
   setHover3d: (hover3d) => set({ hover3d }),
   changeStageUsers: (delta) =>
     set((s) => {

@@ -6,7 +6,9 @@ import {
   Matrix4,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  Plane,
   RepeatWrapping,
+  Vector3,
   type BufferGeometry,
   type CanvasTexture,
 } from "three";
@@ -135,6 +137,11 @@ function interiorTexture(index: number): CanvasTexture {
 export const GLASS_NIGHT = new Color("#3f6f88");
 export const GLASS_DAY = new Color("#86a6b9");
 
+/** A plane constant far enough away to clip nothing. */
+export const NO_CUT = 1e6;
+/** Cut faces of the opened storey read as solid: back faces drawn flat in this colour. */
+export const CUT_COLOR = new Color("#1f272c");
+
 export interface StoreyMaterials {
   slab: MeshStandardMaterial;
   /** Open roof deck (hidden while the storey is the one opened). */
@@ -144,6 +151,33 @@ export interface StoreyMaterials {
   glass: MeshPhysicalMaterial;
   fin: MeshStandardMaterial;
   interior: MeshStandardMaterial;
+  /** The real envelope (facade.glb): its solid parts, in the model's own colours. */
+  skin: MeshStandardMaterial;
+  /** The real envelope's glazing (tinted by the model's colours). */
+  skinGlass: MeshPhysicalMaterial;
+  /** Cuts the envelope at the opened floor's plan height (keeps y below it; far away otherwise). */
+  cut: Plane;
+  /** How much the envelope's cut faces take the cut colour, 0..1 (its own uniform). */
+  capMix: { value: number };
+}
+
+/**
+ * Back faces (seen only through a cut) drawn flat in the cut colour, by
+ * `capMix`. Every storey's material shares one program; the uniform is its own.
+ */
+export function withCap<T extends MeshStandardMaterial>(m: T, capMix: { value: number }, key: string): T {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uCut = { value: CUT_COLOR };
+    shader.uniforms.uCapMix = capMix;
+    shader.fragmentShader =
+      "uniform vec3 uCut;\nuniform float uCapMix;\n" +
+      shader.fragmentShader.replace(
+        "#include <dithering_fragment>",
+        "#include <dithering_fragment>\n  if (!gl_FrontFacing) gl_FragColor.rgb = mix(gl_FragColor.rgb, uCut, uCapMix);",
+      );
+  };
+  m.customProgramCacheKey = () => key;
+  return m;
 }
 
 /**
@@ -155,6 +189,8 @@ export function createStoreyMaterials(level: Level, index: number): StoreyMateri
   const zone = level.zone;
   const basement = zone === "basement";
   const style = zone === "basement" ? null : ZONE_STYLE[zone];
+  const cut = new Plane(new Vector3(0, -1, 0), NO_CUT);
+  const capMix = { value: 0 };
   return {
     slab: new MeshStandardMaterial({ color: "#8a9398", roughness: 0.8, transparent: true }),
     roof: new MeshStandardMaterial({ color: "#a7adac", roughness: 0.9, transparent: true }),
@@ -194,12 +230,49 @@ export function createStoreyMaterials(level: Level, index: number): StoreyMateri
       roughness: 0.9,
       transparent: true,
     }),
+    // Opaque until it fades (HospitalBuilding switches transparency only while it does):
+    // half a million triangles drawn once, not twice.
+    skin: withCap(
+      new MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.55,
+        metalness: 0.12,
+        emissive: "#000000",
+        side: DoubleSide,
+        clippingPlanes: [cut],
+        clipShadows: true,
+      }),
+      capMix,
+      "morph-skin",
+    ),
+    skinGlass: withCap(
+      new MeshPhysicalMaterial({
+        vertexColors: true,
+        roughness: 0.06,
+        metalness: 0,
+        transparent: true,
+        opacity: 0.4,
+        depthWrite: false,
+        side: DoubleSide,
+        forceSinglePass: true,
+        envMapIntensity: 1.3,
+        clearcoat: 0.6,
+        clearcoatRoughness: 0.06,
+        ior: 1.5,
+        emissive: "#000000",
+        clippingPlanes: [cut],
+      }),
+      capMix,
+      "morph-skin-glass",
+    ),
+    cut,
+    capMix,
   };
 }
 
 export function disposeStoreyMaterials(m: StoreyMaterials) {
   m.interior.emissiveMap?.dispose();
-  Object.values(m).forEach((mat) => mat.dispose());
+  [m.slab, m.roof, m.band, m.glass, m.fin, m.interior, m.skin, m.skinGlass].forEach((mat) => mat.dispose());
 }
 
 /* ------------------------------------------------------------------ */

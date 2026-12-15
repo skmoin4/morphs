@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Fog, MathUtils, Vector3, type PerspectiveCamera } from "three";
+import { CAMERA_FOV } from "@/lib/camera";
+import { archRoomsNow } from "@/lib/hospitalArchData";
 import {
   DETAILED_LEVELS,
   hospitalDistanceFactor,
@@ -20,6 +22,7 @@ import { toolPreset } from "@/lib/hospitalTools";
 import { hospitalFrame, useHospitalStore } from "@/lib/hospitalStore";
 import { matches, REDUCED_MOTION_QUERY } from "@/lib/hooks";
 import { angleDelta, applyPose, copyPose, lerpPose, makePose, type Pose } from "@/lib/pose";
+import { inWalk, walkGrab, walking, walkLook, walkPreset, walkWheel } from "./walk";
 
 /** Share of the camera's far plane the fog may reach. */
 const FOG_FAR_SHARE = 0.92;
@@ -66,9 +69,12 @@ function poseOf(preset: HospitalPreset, aspect: number, out: Pose): Pose {
 
 /** Where the camera should be for the current UI state, and a key that changes with it. */
 function destination(): { key: string; preset: HospitalPreset } {
-  const { mode, level, tourPreset, journey, toolFocus, layer, inside } = useHospitalStore.getState();
+  const { mode, level, tourPreset, journey, toolFocus, layer, inside, space } = useHospitalStore.getState();
   if (tourPreset) return { key: `tour:${tourPreset.key}`, preset: tourPreset.preset };
   if (journey !== null) return { key: `journey:${journey}`, preset: journeyPreset(journey) };
+  // Standing on the opened floor, in the room picked (then wherever the visitor walks).
+  const room = level && mode === "floors" && space !== null ? archRoomsNow(level)?.rooms[space] : undefined;
+  if (level && room) return { key: `space:${level}:${space}`, preset: walkPreset(level, room) };
   // Inside the opened floor, under its services.
   const within = level && mode === "floors" && inside !== null ? insidePreset(level, inside) : null;
   if (within) return { key: `inside:${level}:${inside}`, preset: within };
@@ -91,9 +97,11 @@ function destination(): { key: string; preset: HospitalPreset } {
 
 /** Free screen area: the scene shifts away from the panels. */
 function viewOffset(width: number, height: number): [number, number] {
-  const { mode, level, tour, journey } = useHospitalStore.getState();
+  const { mode, level, tour, journey, space } = useHospitalStore.getState();
   // Touring or following the patient: only the caption card (bottom left) is up.
   if (tour !== null || journey !== null) return width < 768 ? [0, height * 0.16] : [-150, 30];
+  // Standing in a room: the room card sits at the bottom; the view stays centred, a touch high.
+  if (level && mode === "floors" && space !== null) return [0, width < 768 ? height * 0.14 : 70];
   // Structure tab: its panel sits bottom left.
   if (mode === "structure") return width < 768 ? [0, height * 0.2] : [-170, 40];
   // Phones: the level card sits on top (scene moves down), other panels at the bottom.
@@ -205,7 +213,9 @@ export function HospitalCamera() {
       st.touch();
       st.stopTour();
       st.pauseJourney();
-      if (hospitalFrame.fly < 1) s.takeOver = true;
+      st.setWalkTour(false);
+      // Walking, the view belongs to the visitor's eye: no orbit to take over.
+      if (hospitalFrame.fly < 1 && !inWalk()) s.takeOver = true;
     };
     const pan = (dx: number, dy: number) => {
       const r = s.out.radius;
@@ -220,6 +230,7 @@ export function HospitalCamera() {
       s.vel.theta = 0;
       s.vel.phi = 0;
       lastMove = performance.now();
+      if (inWalk()) walkGrab(true);
       engage();
     };
     const move = (e: PointerEvent) => {
@@ -231,6 +242,17 @@ export function HospitalCamera() {
       p.y = e.clientY;
       if (dx === 0 && dy === 0) return;
       hospitalFrame.lastOrbit = performance.now();
+      if (inWalk()) {
+        // Walking: a one-finger or mouse drag looks round; nothing orbits.
+        const now = performance.now();
+        const step = Math.max(1, now - lastMove) / 1000;
+        lastMove = now;
+        if (points.size === 1 && walking()) {
+          document.body.style.cursor = "grabbing";
+          walkLook(dx, dy, step);
+        }
+        return;
+      }
       if (hospitalFrame.fly < 1) s.takeOver = true;
       document.body.style.cursor = "grabbing";
       if (points.size >= 2) {
@@ -263,6 +285,7 @@ export function HospitalCamera() {
       mid = middle();
       if (points.size === 0) {
         s.dragging = false;
+        walkGrab(false, performance.now() - lastMove);
         document.body.style.cursor = "";
         // A hand that stopped before letting go does not fling.
         if (performance.now() - lastMove > 80) {
@@ -274,6 +297,11 @@ export function HospitalCamera() {
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       engage();
+      // Walking: the wheel steps forward and back.
+      if (inWalk()) {
+        if (walking()) walkWheel(e.deltaY);
+        return;
+      }
       s.goal.zoom *= Math.exp(MathUtils.clamp(e.deltaY, -120, 120) * 0.0016);
     };
     const menu = (e: Event) => e.preventDefault();
@@ -293,9 +321,22 @@ export function HospitalCamera() {
     };
   }, [region]);
 
+  const cameraRef = useRef<PerspectiveCamera | null>(null);
+  // Leaving the page: the camera keeps the site's own lens.
+  useEffect(
+    () => () => {
+      const cam = cameraRef.current;
+      if (!cam) return;
+      cam.fov = CAMERA_FOV;
+      cam.updateProjectionMatrix();
+    },
+    [],
+  );
+
   useFrame(({ camera, size, scene }, rawDelta) => {
     const s = rig.current;
     const cam = camera as PerspectiveCamera;
+    cameraRef.current = cam;
     const dt = Math.min(rawDelta, 0.1);
     const aspect = size.width / size.height;
     const instant = matches(REDUCED_MOTION_QUERY);
@@ -395,6 +436,10 @@ export function HospitalCamera() {
       pose.target.add(user.pan);
     }
 
+    // A room view opens the lens up (wider still on portrait screens); everywhere else, the page's own.
+    const lens = dest.preset.fov ? (aspect < 1 ? dest.preset.fov.portrait : dest.preset.fov.landscape) : CAMERA_FOV;
+    const fov = instant ? lens : MathUtils.damp(cam.fov, lens, 3.5, dt);
+    if (Math.abs(fov - cam.fov) > 1e-3) cam.fov = Math.abs(fov - lens) < 0.01 ? lens : fov;
     applyPose(cam, pose.radius, pose.phi, pose.theta, pose.target);
     // Screen axes for panning (read by the input handlers).
     cam.updateMatrixWorld();

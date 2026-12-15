@@ -2,14 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { hospital } from "@/lib/content";
-import {
-  DEPARTMENTS,
-  GROUP_ACCENT,
-  GROUP_ORDER,
-  LEVELS,
-  SYSTEM_COLOR,
-  SYSTEM_ORDER,
-} from "@/lib/hospital";
+import { DEPARTMENTS, GROUP_ACCENT, GROUP_ORDER, LEVELS } from "@/lib/hospital";
 import { MEP_TOTALS } from "@/lib/hospitalMep";
 import { useHospitalStore } from "@/lib/hospitalStore";
 import { DeptIcon } from "./DeptIcon";
@@ -147,57 +140,6 @@ export function DepartmentsPanel() {
           </div>
         ))}
       </div>
-    </section>
-  );
-}
-
-/** Preview system switches on the opened detailed floor (the systems whose models are awaited). */
-export function SystemToggles({
-  systems,
-  toggle,
-  className = "",
-  compact = false,
-  ids = SYSTEM_ORDER,
-}: {
-  systems: Record<(typeof SYSTEM_ORDER)[number], boolean>;
-  toggle: (id: (typeof SYSTEM_ORDER)[number]) => void;
-  className?: string;
-  compact?: boolean;
-  ids?: readonly (typeof SYSTEM_ORDER)[number][];
-}) {
-  return (
-    <section
-      aria-labelledby={compact ? undefined : "hospital-mep-title"}
-      aria-label={compact ? hospital.mep.title : undefined}
-      className={`hospital-panel ${compact ? "" : "glass rounded-2xl p-4 sm:p-5"} ${className}`}
-    >
-      {!compact && (
-        <>
-          <h2 id="hospital-mep-title" className="font-display text-base font-semibold sm:text-lg">
-            {hospital.mep.title}
-          </h2>
-          <p className="mt-1 hidden text-xs text-steel-300 sm:block">{hospital.mep.hint}</p>
-        </>
-      )}
-      <ul className={`hospital-scroll flex gap-2 overflow-x-auto ${compact ? "pb-0.5 md:flex-wrap" : "mt-3 pb-1"}`}>
-        {ids.map((id) => (
-          <li key={id} className="shrink-0">
-            <button
-              type="button"
-              aria-pressed={systems[id]}
-              onClick={() => toggle(id)}
-              style={{ "--accent": SYSTEM_COLOR[id] } as CSSProperties}
-              className="group inline-flex min-h-10 items-center gap-2 rounded-full border border-white/12 px-3.5 text-[13px] font-medium text-steel-300 transition-colors hover:text-white aria-pressed:border-(--accent)/60 aria-pressed:bg-(--accent)/12 aria-pressed:text-white"
-            >
-              <span
-                aria-hidden
-                className="size-2.5 rounded-full border border-(--accent) bg-transparent group-aria-pressed:bg-(--accent) group-aria-pressed:shadow-[0_0_10px_var(--accent)]"
-              />
-              {hospital.mep.systems[id]}
-            </button>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

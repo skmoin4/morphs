@@ -1695,6 +1695,20 @@ html[data-hospital] body {
   }
 }
 
+/* Room hotspots on the opened floor: numbered dots; the room's name and size on hover. */
+.hospital-room-pin .hospital-pin-dot {
+  letter-spacing: 0;
+}
+.hospital-room-label {
+  padding: 6px 12px;
+  border-radius: 12px;
+  text-align: left;
+}
+/* The room card follows the pointer over the plan only (hotspots and list rows show their own). */
+.hospital-tip[data-kind="room"][data-away] {
+  opacity: 0;
+}
+
 /* Pointer tooltip over the building. */
 .hospital-tip {
   opacity: 0;
